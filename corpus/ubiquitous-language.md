@@ -14,6 +14,8 @@ coin near-synonyms (for example, do not call Tailscale "the engine").
 | **`sailscale-ctl`** | The short-lived Go control binary. A backend-for-frontend over the CLI. |
 | **`tailscaled`** | The resident Tailscale daemon that holds node state and drives the tunnel. |
 | **`tailscale` (CLI)** | The bundled Tailscale command-line client, renamed `sailscale-tailscale` on install. |
+| **`sailscale.so`** | The ConnMan VPN plugin shared library; supervisor + status relay for `tailscaled`. |
+| **connman-vpnd** | The ConnMan VPN daemon (`net.connman.vpn`) that loads `sailscale.so`. |
 | **backend-for-frontend** (BFF) | What `sailscale-ctl` is: a narrow, stable interface in front of the CLI. |
 
 ## Directories
@@ -22,7 +24,9 @@ coin near-synonyms (for example, do not call Tailscale "the engine").
 |------|---------------|
 | **`tailscale/`** | Holds the pinned Tailscale version (`VERSION`) and the fetch script. |
 | **`sailscale-ctl/`** | The Go module for the control binary. |
-| **`packaging/`** | The RPM spec and the ConnMan plugin `.conf`. |
+| **`vpn-plugin/`** | The C plugin sources, status-parsing module, tests, and provider `.config`. |
+| **`rpm/`** | The build-ready RPM spec (`sailscale.spec`). |
+| **`packaging/`** | The ConnMan plugin `.conf` (non-root privilege model) shipped by the package. |
 | **`corpus/`** | Descriptions of the current state of the code (where this file lives). |
 | **`specs/`** | Forward-looking work documents (not referenced by the corpus). |
 

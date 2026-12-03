@@ -9,4 +9,5 @@ lands, and keep this index up to date.
 | `architecture.md` | How the pieces that exist today fit together |
 | `tailscale.md` | The pinned, bundled Tailscale build |
 | `sailscale-ctl.md` | The short-lived Go control binary (CLI shim) |
+| `connman-vpn-plugin.md` | The ConnMan VPN plugin (`sailscale.so`) supervisor + status relay |
 | `packaging.md` | The RPM spec and plugin configuration that are shipped |

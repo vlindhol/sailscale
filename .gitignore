@@ -2,6 +2,7 @@
 
 # macOS
 .DS_Store
+*.dSYM
 
 # Build outputs
 build/
@@ -10,8 +11,11 @@ build/
 *.pro.user
 *.pro.user.*
 Makefile
+!vpn-plugin/Makefile
+sailscale-status-test
 *.rpm
 *.deb
+RPMS/
 
 # Qt / qmake
 moc_*

@@ -45,6 +45,22 @@ jobs:
       - name: Test
         run: go test -race -count=1 ./...
 
+  c-tests:
+    name: C unit tests (vpn-plugin)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install build deps (glib + json-glib)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libglib2.0-dev libjson-glib-dev
+
+      - name: Build and run the pure status-parsing tests
+        run: make test
+        working-directory: vpn-plugin
+
   verify-tailscale-consistency:
     name: Tailscale version consistency
     runs-on: ubuntu-latest
@@ -65,9 +81,9 @@ jobs:
           fi
 
           # 2. The spec's %define tailscale_version must match.
-          specver="$(grep -E '^%define tailscale_version ' packaging/sailscale.spec | awk '{print $3}')"
+          specver="$(grep -E '^%define tailscale_version ' rpm/sailscale.spec | awk '{print $3}')"
           if [ "${specver}" != "${version}" ]; then
-            echo "packaging/sailscale.spec tailscale_version=${specver}, want ${version}" >&2
+            echo "rpm/sailscale.spec tailscale_version=${specver}, want ${version}" >&2
             exit 1
           fi
 
@@ -162,3 +178,27 @@ jobs:
 
       - name: Run shellcheck on tailscale/fetch.sh
         run: shellcheck tailscale/fetch.sh
+
+  build-rpm:
+    name: Build Sailfish RPM (aarch64)
+    runs-on: ubuntu-latest
+    # Non-blocking for now: the Sailfish SDK target does not yet provide the
+    # dependencies this build needs (a Go toolchain for sailscale-ctl, and a
+    # json-glib dev package for the plugin). Kept so the job keeps surfacing
+    # exactly what's missing while we resolve packaging for those.
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build RPM with the Sailfish SDK
+        uses: coderus/github-sfos-build@sfos5
+        with:
+          release: 5.1.0.11
+          arch: aarch64
+
+      - name: Upload RPM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sailscale-rpm-aarch64
+          path: RPMS/*.rpm
