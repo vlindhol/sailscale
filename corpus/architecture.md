@@ -10,7 +10,8 @@ There is no resident Sailscale controller daemon.
 | `tailscale/` (bundled) | — | Pin + fetch a `tailscaled`/`tailscale` build to vendor into the RPM |
 | `sailscale-ctl` | Go | Short-lived control binary; execs the bundled `tailscale` CLI's local features |
 | `vpn-plugin/` | C | ConnMan VPN plugin (`sailscale.so`); supervises `tailscaled` and relays its state |
-| `packaging/` | — | RPM spec and the plugin `.conf`/`.config` shipped by the package |
+| `rpm/` | — | Build-ready RPM spec (built with `mb2`/the Sailfish SDK) |
+| `packaging/` | — | The plugin `.conf` shipped by the package |
 
 ## How it fits together
 
@@ -35,5 +36,5 @@ flowchart LR
   `/home/nemo/.local/share/sailscale/tailscaled.sock` by both the plugin and
   `tailscaled`'s own invocation, so the two agree; `sailscale-ctl --socket`
   targets it.
-- Tailscale is bundled in the Sailscale RPM; `packaging/` records where its
-  binaries and the plugin files are installed.
+- Tailscale is bundled in the Sailscale RPM; `rpm/sailscale.spec` records where
+  its binaries and the plugin files are installed.

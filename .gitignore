@@ -15,6 +15,7 @@ Makefile
 sailscale-status-test
 *.rpm
 *.deb
+RPMS/
 
 # Qt / qmake
 moc_*

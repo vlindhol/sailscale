@@ -16,8 +16,12 @@ logic — see `../../corpus/connman-vpn-plugin.md` for the full picture.
 | `sailscale-status.[ch]` | Pure status-parsing logic (glib/json-glib only), unit-tested. |
 | `sailscale-status-test.c` | Unit tests for `sailscale-status` (run with `make test`). |
 | `Makefile` | Builds and runs the `sailscale-status` unit tests. |
-| `sailscale.pro` | qmake build skeleton. |
 | `sailscale.config` | Provider provisioning file, installed to `/var/lib/connman-vpn/`. |
+
+The plugin is compiled (as part of the RPM build) against ConnMan's **installed**
+plugin header `<connman/vpn/plugins/vpn.h>`, provided by `connman-devel` — the
+same mechanism external Sailfish VPN plugins use. See `../rpm/sailscale.spec`
+for the exact build command and `BuildRequires`.
 
 ## How ConnMan VPN plugins work
 

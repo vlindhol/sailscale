@@ -24,8 +24,9 @@ coin near-synonyms (for example, do not call Tailscale "the engine").
 |------|---------------|
 | **`tailscale/`** | Holds the pinned Tailscale version (`VERSION`) and the fetch script. |
 | **`sailscale-ctl/`** | The Go module for the control binary. |
-| **`vpn-plugin/`** | The C source and qmake build for the ConnMan VPN plugin (`sailscale.so`). |
-| **`packaging/`** | The RPM spec and the ConnMan plugin `.conf`. |
+| **`vpn-plugin/`** | The C plugin sources, status-parsing module, tests, and provider `.config`. |
+| **`rpm/`** | The build-ready RPM spec (`sailscale.spec`). |
+| **`packaging/`** | The ConnMan plugin `.conf` (non-root privilege model) shipped by the package. |
 | **`corpus/`** | Descriptions of the current state of the code (where this file lives). |
 | **`specs/`** | Forward-looking work documents (not referenced by the corpus). |
 

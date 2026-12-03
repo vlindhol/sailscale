@@ -24,6 +24,9 @@ VPN provider in the Sailfish OS networking stack. It is loaded into `connman-vpn
   (`tailscaled`), so `VPN_FLAG_NO_DAEMON` is intentionally not set.
 - The plugin reimplements no Tailscale logic — no peer negotiation, DERP,
   WireGuard, routing, or DNS. All of that lives in `tailscaled`.
+- The plugin compiles against ConnMan's installed plugin header
+  `<connman/vpn/plugins/vpn.h>` (`BuildRequires: connman-devel`), not against a
+  private ConnMan source-tree include.
 - Connect/disconnect maps: ConnMan → plugin `connect()`/`disconnect()` →
   `tailscaled` up/down.
 - Tailscale's state is mirrored into `Connection.State` (`idle` → `ready`/

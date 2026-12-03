@@ -36,11 +36,12 @@
 #include <connman/ipconfig.h>
 
 /*
- * ConnMan's internal VPN plugin API is not installed; these headers resolve
- * from a ConnMan source checkout (see sailscale.pro CONNMAN_VPN_INCLUDE).
+ * The ConnMan VPN plugin API, installed by the `connman-devel` package (see the
+ * RPM spec's BuildRequires). This single header pulls in the vpn-provider API.
+ * It is the same header ConnMan's own bundled plugins build against, and the
+ * one external Sailfish VPN plugins (e.g. the WireGuard plugin) use.
  */
-#include "vpn-provider.h"
-#include "vpn.h"
+#include <connman/vpn/plugins/vpn.h>
 
 /* Pure status-parsing logic (glib/json-glib only), unit-tested separately. */
 #include "sailscale-status.h"
