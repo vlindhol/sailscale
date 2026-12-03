@@ -17,7 +17,7 @@ Reading the `done` specs in order yields the project's decision history. If two 
 |---|-------|-------|
 | 001 | Privilege model (run without root) | `done` |
 | 002 | Core connectivity and engine control (baseline) | `done` |
-| 003 | ConnMan VPN plugin (supervisor + status relay) | `wip` |
+| 003 | ConnMan VPN plugin (supervisor + status relay) | `done` |
 | 004 | Authentication flow (interactive login) | `wip` |
 | 005 | Standalone app UI (status, peers, settings) | `wip` |
 | 006 | Settings-app integration | `wip` |

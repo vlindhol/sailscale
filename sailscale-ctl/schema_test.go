@@ -84,7 +84,7 @@ func TestShimExec(t *testing.T) {
 
 	t.Run("status", func(t *testing.T) {
 		var buf bytes.Buffer
-		s := newShim(fake)
+		s := newShim(fake, "")
 		if err := s.Status(ctx, &buf); err != nil {
 			t.Fatalf("Status: %v", err)
 		}
@@ -98,7 +98,7 @@ func TestShimExec(t *testing.T) {
 
 	t.Run("version", func(t *testing.T) {
 		var buf bytes.Buffer
-		s := newShim(fake)
+		s := newShim(fake, "")
 		if err := s.Version(ctx, &buf); err != nil {
 			t.Fatalf("Version: %v", err)
 		}
@@ -109,7 +109,7 @@ func TestShimExec(t *testing.T) {
 	})
 
 	t.Run("up and down pass through", func(t *testing.T) {
-		s := newShim(fake)
+		s := newShim(fake, "")
 		if err := s.Up(ctx); err != nil {
 			t.Errorf("Up: %v", err)
 		}

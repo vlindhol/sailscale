@@ -22,9 +22,13 @@ The short-lived Go control binary that drives the bundled `tailscaled`.
 
 - The bundled CLI is located at `--tailscale PATH` (default
   `/usr/bin/sailscale-tailscale`, the RPM-installed rename).
+- `--socket PATH` targets a specific `tailscaled` control socket; it is
+  forwarded to the CLI for `up`/`down`/`status` so `sailscale-ctl` can reach a
+  daemon on a non-default socket (the ConnMan plugin runs its `tailscaled` on
+  one). When omitted, the CLI's own default socket is used.
 - `status`/`version` emit stable JSON; only the fields Sailscale surfaces are
-  kept, so consumers do not depend on the CLI's "subject to change" text
-  output.
+  kept, so consumers (including the ConnMan plugin) do not depend on the CLI's
+  "subject to change" text output.
 - The CLI's JSON schemas live under `testdata/` and are pinned by tests; CI
   re-verifies them whenever the bundled Tailscale version changes.
 

@@ -8,7 +8,7 @@ import (
 
 func TestParseArgs(t *testing.T) {
 	t.Run("no args", func(t *testing.T) {
-		cmd, cli, err := parseArgs(nil)
+		cmd, cli, sock, err := parseArgs(nil)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -18,10 +18,13 @@ func TestParseArgs(t *testing.T) {
 		if cli != c.TailscaleCLI {
 			t.Errorf("tailscale = %q, want default %q", cli, c.TailscaleCLI)
 		}
+		if sock != "" {
+			t.Errorf("socket = %q, want empty", sock)
+		}
 	})
 
 	t.Run("command only", func(t *testing.T) {
-		cmd, _, err := parseArgs([]string{"status"})
+		cmd, _, _, err := parseArgs([]string{"status"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -31,7 +34,7 @@ func TestParseArgs(t *testing.T) {
 	})
 
 	t.Run("tailscale flag before command", func(t *testing.T) {
-		cmd, cli, err := parseArgs([]string{"--tailscale", "/tmp/tailscale", "status"})
+		cmd, cli, _, err := parseArgs([]string{"--tailscale", "/tmp/tailscale", "status"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -44,7 +47,7 @@ func TestParseArgs(t *testing.T) {
 	})
 
 	t.Run("tailscale flag after command", func(t *testing.T) {
-		cmd, cli, err := parseArgs([]string{"up", "--tailscale", "/tmp/tailscale"})
+		cmd, cli, _, err := parseArgs([]string{"up", "--tailscale", "/tmp/tailscale"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -57,7 +60,7 @@ func TestParseArgs(t *testing.T) {
 	})
 
 	t.Run("tailscale equals form", func(t *testing.T) {
-		_, cli, err := parseArgs([]string{"--tailscale=/tmp/tailscale", "down"})
+		_, cli, _, err := parseArgs([]string{"--tailscale=/tmp/tailscale", "down"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -66,17 +69,77 @@ func TestParseArgs(t *testing.T) {
 		}
 	})
 
+	t.Run("socket flag", func(t *testing.T) {
+		cmd, _, sock, err := parseArgs([]string{"--socket", "/tmp/s.sock", "status"})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cmd != "status" {
+			t.Errorf("cmd = %q, want status", cmd)
+		}
+		if sock != "/tmp/s.sock" {
+			t.Errorf("socket = %q, want /tmp/s.sock", sock)
+		}
+	})
+
+	t.Run("socket equals form", func(t *testing.T) {
+		_, _, sock, err := parseArgs([]string{"--socket=/tmp/s.sock", "status"})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if sock != "/tmp/s.sock" {
+			t.Errorf("socket = %q, want /tmp/s.sock", sock)
+		}
+	})
+
 	t.Run("--tailscale with no value", func(t *testing.T) {
-		_, _, err := parseArgs([]string{"--tailscale"})
+		_, _, _, err := parseArgs([]string{"--tailscale"})
 		if err == nil {
 			t.Fatal("expected error for --tailscale without a path")
 		}
 	})
 
+	t.Run("--socket with no value", func(t *testing.T) {
+		_, _, _, err := parseArgs([]string{"--socket"})
+		if err == nil {
+			t.Fatal("expected error for --socket without a path")
+		}
+	})
+
 	t.Run("extra positional arg", func(t *testing.T) {
-		_, _, err := parseArgs([]string{"status", "extra"})
+		_, _, _, err := parseArgs([]string{"status", "extra"})
 		if err == nil {
 			t.Fatal("expected error for unexpected positional argument")
+		}
+	})
+}
+
+func TestCliArgs(t *testing.T) {
+	t.Run("no socket", func(t *testing.T) {
+		s := newShim("/tmp/tailscale", "")
+		got := s.cliArgs("status", "--json")
+		want := []string{"status", "--json"}
+		if len(got) != len(want) {
+			t.Fatalf("cliArgs = %v, want %v", got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("cliArgs = %v, want %v", got, want)
+			}
+		}
+	})
+
+	t.Run("with socket", func(t *testing.T) {
+		s := newShim("/tmp/tailscale", "/tmp/s.sock")
+		got := s.cliArgs("status", "--json")
+		want := []string{"--socket", "/tmp/s.sock", "status", "--json"}
+		if len(got) != len(want) {
+			t.Fatalf("cliArgs = %v, want %v", got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("cliArgs = %v, want %v", got, want)
+			}
 		}
 	})
 }

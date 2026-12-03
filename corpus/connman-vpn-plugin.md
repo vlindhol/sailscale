@@ -1,0 +1,40 @@
+# ConnMan VPN plugin
+
+The shared library (`sailscale.so`) that makes Tailscale appear as a first-class
+VPN provider in the Sailfish OS networking stack. It is loaded into `connman-vpnd`
+(the `net.connman.vpn` D-Bus service).
+
+## Role
+
+- A **supervisor + status relay** between connman-vpnd (network lifecycle) and the
+  bundled `tailscaled`. It does **not** own the tunnel device.
+- On `connect()` it spawns `tailscaled` (via `connman_task`) pointed at the state
+  and socket paths under `/home/nemo/.local/share/sailscale/`.
+- On `disconnect()` it stops `tailscaled`.
+- It polls `sailscale-ctl --socket ... status` and mirrors `tailscaled`'s
+  self-reported state into connman-vpnd's vocabulary (address, `ready`/`failure`),
+  so the OS shows "VPN ready" with the 100.x address.
+
+## Business rules
+
+- Provider identity is `sailscale`; the provider provisioning `.config` uses
+  `Type = sailscale`, which must match the name passed to `vpn_register()`.
+- Tailscale owns its own tun and route table; the plugin sets `VPN_FLAG_NO_TUN`
+  so connman-vpnd never creates or hands off a tun device. It runs a daemon
+  (`tailscaled`), so `VPN_FLAG_NO_DAEMON` is intentionally not set.
+- The plugin reimplements no Tailscale logic — no peer negotiation, DERP,
+  WireGuard, routing, or DNS. All of that lives in `tailscaled`.
+- Connect/disconnect maps: ConnMan → plugin `connect()`/`disconnect()` →
+  `tailscaled` up/down.
+- Tailscale's state is mirrored into `Connection.State` (`idle` → `ready`/
+  `failure`), so the OS reflects status and can auto-connect on network change
+  or roaming.
+
+## Boundary rule
+
+The plugin owns no Tailscale logic and parses no third-party JSON. Its only
+transport to `tailscaled` state is `sailscale-ctl --socket ... status`, which
+emits Sailscale's own stable `status` contract; the plugin reads the `state`
+string and the first `tailscaleIPs` entry with JSON-GLib. The CLI's
+"subject to change" JSON schema is owned by `sailscale-ctl`'s translation layer
+(`internal/schema`) alone, not by the plugin.

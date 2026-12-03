@@ -26,7 +26,7 @@ import (
 const usage = `sailscale-ctl — drive a local tailscaled via the bundled tailscale CLI
 
 Usage:
-  sailscale-ctl [--tailscale PATH] <command>
+  sailscale-ctl [--tailscale PATH] [--socket PATH] <command>
 
 Commands (local features only):
   up       bring the tailnet online
@@ -37,6 +37,8 @@ Commands (local features only):
 Flags:
   --tailscale PATH   path to the bundled tailscale CLI
                      (default: /usr/bin/sailscale-tailscale)
+  --socket PATH      tailscaled control socket to target
+                     (default: tailscaled's own default)
   -h, --help         show this help
 `
 
@@ -49,13 +51,13 @@ func main() {
 		os.Exit(0)
 	}
 
-	cmd, tailscalePath, err := parseArgs(args)
+	cmd, tailscalePath, socket, err := parseArgs(args)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sailscale-ctl: %v\n\n%s", err, usage)
 		os.Exit(2)
 	}
 
-	shim := newShim(tailscalePath)
+	shim := newShim(tailscalePath, socket)
 
 	switch cmd {
 	case "up":
