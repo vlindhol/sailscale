@@ -143,6 +143,10 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Install qemu-user (emulator for aarch64)
+        # The Tailscale bundle is the aarch64 build, but this job runs on an
+        # x86_64 runner. qemu-user is needed only to *execute* the downloaded
+        # `tailscale`/`tailscaled` binaries (to capture their real JSON output
+        # for the schema check) — fetching/checksumming the tarball needs no qemu.
         run: |
           sudo apt-get update
           sudo apt-get install -y qemu-user
