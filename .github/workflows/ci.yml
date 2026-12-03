@@ -77,16 +77,17 @@ jobs:
 
       - name: Build sailscale-ctl (linux/arm64)
         run: |
-          version="$(cat tailscale/VERSION)"
+          mkdir -p ../dist
+          version="$(cat ../tailscale/VERSION)"
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
             go build -ldflags "-X main.bundledTailscaleVersion=${version}" \
-            -o dist/sailscale-ctl .
+            -o ../dist/sailscale-ctl .
         working-directory: sailscale-ctl
 
       - name: Fetch the bundled Tailscale binaries
         run: sh tailscale/fetch.sh
 
-      - name: Stage binaries into dist/
+      - name: Stage the Tailscale binaries into dist/
         run: |
           mkdir -p dist
           version="$(cat tailscale/VERSION)"
