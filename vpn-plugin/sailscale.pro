@@ -31,7 +31,7 @@ PKGCONFIG += glib-2.0 gobject-2.0 dbus-1 json-glib-1.0
 CONNMAN_VPN_INCLUDE = /usr/src/connman
 INCLUDEPATH += $$CONNMAN_VPN_INCLUDE/vpn/plugins $$CONNMAN_VPN_INCLUDE/vpn
 
-SOURCES += sailscale.c
+SOURCES += sailscale.c sailscale-status.c
 
 # ConnMan loadable VPN plugins live under the connman libdir.
 target.path = $$[QT_INSTALL_LIBS]/connman/plugins-vpn

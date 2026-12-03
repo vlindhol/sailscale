@@ -45,6 +45,22 @@ jobs:
       - name: Test
         run: go test -race -count=1 ./...
 
+  c-tests:
+    name: C unit tests (vpn-plugin)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install build deps (glib + json-glib)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libglib2.0-dev libjson-glib-dev
+
+      - name: Build and run the pure status-parsing tests
+        run: make test
+        working-directory: vpn-plugin
+
   verify-tailscale-consistency:
     name: Tailscale version consistency
     runs-on: ubuntu-latest

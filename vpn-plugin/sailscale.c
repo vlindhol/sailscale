@@ -27,7 +27,6 @@
 #include <sys/socket.h>
 
 #include <glib.h>
-#include <json-glib/json-glib.h>
 
 #define CONNMAN_API_SUBJECT_TO_CHANGE
 #include <connman/plugin.h>
@@ -42,6 +41,9 @@
  */
 #include "vpn-provider.h"
 #include "vpn.h"
+
+/* Pure status-parsing logic (glib/json-glib only), unit-tested separately. */
+#include "sailscale-status.h"
 
 /*
  * The short-lived control binary that drives tailscaled via the bundled CLI.
@@ -70,14 +72,6 @@
 /* Poll interval for reading tailscaled's self-reported state. */
 #define SAILSCALE_POLL_INTERVAL_MS 1000
 
-enum sailscale_cli_state {
-    SAILSCALE_STATE_UNKNOWN = 0,
-    SAILSCALE_STATE_STOPPED,
-    SAILSCALE_STATE_NEEDS_LOGIN,
-    SAILSCALE_STATE_STARTING,
-    SAILSCALE_STATE_RUNNING,
-};
-
 struct sailscale_data {
     struct vpn_provider *provider;
     char *dbus_sender;
@@ -91,7 +85,7 @@ struct sailscale_data {
     guint poll_id;
 
     /* Last state we relayed upward, to avoid spurious transitions. */
-    enum sailscale_cli_state last_state;
+    SailscaleState last_state;
     /* Last address we set, so a re-poll with the same result is a no-op. */
     char *last_address;
 };
@@ -131,13 +125,11 @@ static void sailscale_free(struct sailscale_data *data)
 }
 
 /*
- * Read the stable status contract by exec'ing `sailscale-ctl --socket ...
- * status` and parse it with JSON-GLib. Returns a freshly parsed JsonNode (to be
- * json_node_unref'd by the caller), or NULL if the child failed or produced
- * malformed JSON. Because the contract is Sailscale's own (`state` + first
- * `tailscaleIPs`), there is no third-party schema and no hand-rolled parsing.
+ * Run `sailscale-ctl --socket ... status` and return its raw JSON stdout as a
+ * heap string (caller frees), or NULL if the child failed to run or exited
+ * non-zero. The actual parsing lives in the pure sailscale-status module.
  */
-static JsonNode *sailscale_status_node(void)
+static gchar *sailscale_status_json(void)
 {
     gchar *stdout_buf = NULL;
     gchar *stderr_buf = NULL;
@@ -150,8 +142,6 @@ static JsonNode *sailscale_status_node(void)
         NULL,
     };
     GError *error = NULL;
-    JsonParser *parser = NULL;
-    JsonNode *root = NULL;
 
     if (!g_spawn_sync(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL,
                       &stdout_buf, &stderr_buf, &exit_status, &error)) {
@@ -162,95 +152,16 @@ static JsonNode *sailscale_status_node(void)
         return NULL;
     }
 
-    if (exit_status != 0) {
-        /* tailscaled absent => sailscale-ctl status exits non-zero. This maps
-         * to STOPPED, not a failure. */
-        g_free(stdout_buf);
-        g_free(stderr_buf);
-        return NULL;
-    }
-
     g_free(stderr_buf);
 
-    if (!stdout_buf)
-        return NULL;
-
-    parser = json_parser_new();
-    if (!json_parser_load_from_data(parser, stdout_buf, -1, &error)) {
-        DBG("unable to parse sailscale-ctl status: %s",
-            error ? error->message : "unknown");
-        g_clear_error(&error);
-        g_object_unref(parser);
+    if (exit_status != 0) {
+        /* tailscaled absent => sailscale-ctl status exits non-zero. This maps
+         * to STOPPED, not a failure, and the caller treats NULL as "no state". */
         g_free(stdout_buf);
         return NULL;
     }
 
-    root = json_node_ref(json_parser_get_root(parser));
-    g_object_unref(parser);
-    g_free(stdout_buf);
-
-    if (!JSON_NODE_HOLDS_OBJECT(root)) {
-        json_node_unref(root);
-        return NULL;
-    }
-
-    return root;
-}
-
-/*
- * Read a string member from the status object, or NULL when absent/not a
- * string. Uses JSON-GLib's real accessors, so escaping and nesting are handled.
- */
-static gchar *sailscale_status_get_string(JsonNode *root, const char *key)
-{
-    JsonObject *obj;
-    const gchar *value;
-
-    obj = json_node_get_object(root);
-    if (!json_object_has_member(obj, key))
-        return NULL;
-
-    value = json_object_get_string_member(obj, key);
-    return value ? g_strdup(value) : NULL;
-}
-
-/*
- * Read the first element of the string-array member `tailscaleIPs`, or NULL.
- */
-static gchar *sailscale_status_first_address(JsonNode *root)
-{
-    JsonObject *obj;
-    JsonArray *arr;
-    const gchar *value;
-
-    obj = json_node_get_object(root);
-    if (!json_object_has_member(obj, "tailscaleIPs"))
-        return NULL;
-
-    arr = json_object_get_array_member(obj, "tailscaleIPs");
-    if (!arr || json_array_get_length(arr) == 0)
-        return NULL;
-
-    value = json_array_get_string_element(arr, 0);
-    return value ? g_strdup(value) : NULL;
-}
-
-/* Map the stable `state` string to our simplified enum. */
-static enum sailscale_cli_state sailscale_state_from_string(const gchar *state)
-{
-    if (!state)
-        return SAILSCALE_STATE_UNKNOWN;
-
-    if (g_str_equal(state, "Running"))
-        return SAILSCALE_STATE_RUNNING;
-    if (g_str_equal(state, "NeedsLogin"))
-        return SAILSCALE_STATE_NEEDS_LOGIN;
-    if (g_str_equal(state, "Starting"))
-        return SAILSCALE_STATE_STARTING;
-    if (g_str_equal(state, "Stopped"))
-        return SAILSCALE_STATE_STOPPED;
-
-    return SAILSCALE_STATE_UNKNOWN;
+    return stdout_buf;
 }
 
 /*
@@ -266,26 +177,22 @@ static gboolean sailscale_poll_cb(gpointer user_data)
 {
     struct sailscale_data *data = user_data;
     struct vpn_provider *provider = data->provider;
-    JsonNode *root;
-    gchar *state_str;
+    gchar *json;
     gchar *address = NULL;
-    enum sailscale_cli_state state;
+    SailscaleState state;
     struct connman_ipaddress *ipaddress;
 
-    root = sailscale_status_node();
-    if (!root) {
+    json = sailscale_status_json();
+    if (json == NULL) {
         /* Daemon not responsive: if it has exited, vpn_died() will have
          * already torn us down. Nothing to relay. */
         return G_SOURCE_CONTINUE;
     }
 
-    state_str = sailscale_status_get_string(root, "state");
-    state = sailscale_state_from_string(state_str);
-    g_free(state_str);
+    state = sailscale_status_parse(json, &address);
+    g_free(json);
 
     if (state == SAILSCALE_STATE_RUNNING) {
-        address = sailscale_status_first_address(root);
-
         if (address && g_strcmp0(address, data->last_address) != 0) {
             DBG("relaying address %s", address);
 
@@ -328,7 +235,6 @@ static gboolean sailscale_poll_cb(gpointer user_data)
     }
 
     g_free(address);
-    json_node_unref(root);
 
     return G_SOURCE_CONTINUE;
 }
