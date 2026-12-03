@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -52,14 +53,52 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install build deps (glib + json-glib)
+      - name: Install build deps (glib + json-c)
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential libglib2.0-dev libjson-glib-dev
+          sudo apt-get install -y build-essential libglib2.0-dev libjson-c-dev
 
       - name: Build and run the pure status-parsing tests
         run: make test
         working-directory: vpn-plugin
+
+  prebuild:
+    name: Build portable inputs (sailscale-ctl + Tailscale)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          cache: false
+
+      - name: Build sailscale-ctl (linux/arm64)
+        run: |
+          mkdir -p ../dist
+          version="$(cat ../tailscale/VERSION)"
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
+            go build -ldflags "-X main.bundledTailscaleVersion=${version}" \
+            -o ../dist/sailscale-ctl .
+        working-directory: sailscale-ctl
+
+      - name: Fetch the bundled Tailscale binaries
+        run: sh tailscale/fetch.sh
+
+      - name: Stage the Tailscale binaries into dist/
+        run: |
+          mkdir -p dist
+          version="$(cat tailscale/VERSION)"
+          cp "build/tailscale/tailscale_${version}_arm64/tailscaled" dist/tailscaled
+          cp "build/tailscale/tailscale_${version}_arm64/tailscale" dist/tailscale
+
+      - name: Upload prebuilt inputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: sailscale-dist
+          path: dist
 
   verify-tailscale-consistency:
     name: Tailscale version consistency
@@ -104,6 +143,10 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Install qemu-user (emulator for aarch64)
+        # The Tailscale bundle is the aarch64 build, but this job runs on an
+        # x86_64 runner. qemu-user is needed only to *execute* the downloaded
+        # `tailscale`/`tailscaled` binaries (to capture their real JSON output
+        # for the schema check) — fetching/checksumming the tarball needs no qemu.
         run: |
           sudo apt-get update
           sudo apt-get install -y qemu-user
@@ -182,14 +225,20 @@ jobs:
   build-rpm:
     name: Build Sailfish RPM (aarch64)
     runs-on: ubuntu-latest
-    # Non-blocking for now: the Sailfish SDK target does not yet provide the
-    # dependencies this build needs (a Go toolchain for sailscale-ctl, and a
-    # json-glib dev package for the plugin). Kept so the job keeps surfacing
-    # exactly what's missing while we resolve packaging for those.
+    needs: prebuild
+    # Non-blocking for now: the Sailfish SDK target still needs a connman-devel
+    # package exposing the VPN plugin header. Kept so the job keeps surfacing
+    # exactly what's missing while we resolve that.
     continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Download prebuilt inputs (sailscale-ctl + Tailscale)
+        uses: actions/download-artifact@v4
+        with:
+          name: sailscale-dist
+          path: dist
 
       - name: Build RPM with the Sailfish SDK
         uses: coderus/github-sfos-build@sfos5

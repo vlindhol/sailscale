@@ -4,19 +4,36 @@ Sailscale is distributed as an RPM for Sailfish OS 5.x (aarch64).
 
 ## Contents
 
-- `rpm/sailscale.spec` — the build-ready RPM spec. It compiles the
-  `sailscale-ctl` control binary (Go), fetches and bundles the pinned Tailscale
-  binaries, builds the ConnMan VPN plugin (`sailscale.so`) from source, and
-  installs the plugin `.conf` and provider provisioning `.config`.
+- `rpm/sailscale.spec` — the build-ready RPM spec. It compiles the ConnMan VPN
+  plugin (`sailscale.so`) from source and packages it together with two inputs
+  that are produced **outside** the Sailfish SDK: the `sailscale-ctl` control
+  binary (pure Go, cross-compiled on Ubuntu) and the pinned Tailscale binaries
+  (downloaded + checksum-verified). Those land in `dist/` before the spec runs.
 - `packaging/sailscale.conf` — the ConnMan VPN plugin configuration, installed
   to `/etc/connman/vpn-plugin/sailscale.conf`.
-- `vpn-plugin/sailscale.config` — the provider provisioning file, installed to
-  `/var/lib/connman-vpn/sailscale.config`, which makes the VPN appear in the
-  system connectivity UI.
+- `vpn-plugin/sailscale.config` — the provider provisioning file. It is **not
+  packaged yet**: its correct installed location on Sailfish (multiuser/sailjail
+  provisioning) is still to be determined, and the plugin works without it
+  (a connection can be created via the Settings UI or the ConnMan Manager API).
+  It is kept in-tree as the intended provisioning source.
 
 The spec lives in `rpm/` per the `mb2`/`sfdk` (and Sailfish OBS `tar_git`)
 convention, and is built with `mb2 --target SailfishOS-<ver>-aarch64 build` or
 in CI via the `coderus/github-sfos-build` action (see `.github/workflows/ci.yml`).
+
+## Build split
+
+The Sailfish SDK target compiles only what must link against Sailfish libraries
+(the `sailscale.so` plugin). The portable inputs are built ahead of time:
+
+- `sailscale-ctl` is pure Go; it cross-compiles (`GOOS=linux GOARCH=arm64`) on
+  any Ubuntu runner, so it is not built inside the SDK (which has no Go toolchain).
+- The static aarch64 `tailscaled`/`tailscale` from Tailscale's CDN are fetched
+  (not built) by `tailscale/fetch.sh`.
+
+CI's `prebuild` job produces these into `dist/`, uploads them, and the
+`build-rpm` job downloads them before entering the SDK. Only `sailscale.so` is
+compiled by the SDK job.
 
 ## Business rules
 
@@ -36,9 +53,10 @@ in CI via the `coderus/github-sfos-build` action (see `.github/workflows/ci.yml`
   `libexec/sailscale/` and as `sailscale-tailscale` in the bindir (the CLI is
   renamed to avoid clashing with any system `tailscale`). `sailscale-ctl`
   execs this renamed CLI.
-- The plugin links `json-glib` and execs `sailscale-ctl --socket ... status`
+- The plugin links `json-c` and execs `sailscale-ctl --socket ... status`
   to read Sailscale's stable status contract; it spawns `tailscaled` from
-  `libexec/sailscale/`. The RPM therefore requires `json-glib` (runtime) and
-  `pkgconfig(json-glib-1.0)` (build).
+  `libexec/sailscale/`. The RPM therefore requires `json-c` (runtime) and
+  `pkgconfig(json-c)` (build). json-c is chosen because it is the JSON library
+  Sailfish's own ConnMan already depends on.
 - The specification's `%check` stage runs the plugin's portable unit tests
-  (`make -C vpn-plugin test`), which need only glib + json-glib.
+  (`make -C vpn-plugin test`), which need only glib + json-c.

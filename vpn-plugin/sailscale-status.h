@@ -2,12 +2,15 @@
  *  Pure status-parsing logic for the Sailscale ConnMan VPN plugin.
  *
  *  This module is deliberately free of ConnMan, D-Bus, and process-spawning
- *  dependencies: it depends only on GLib and JSON-GLib, so its parsing and
+ *  dependencies: it depends only on GLib and json-c, so its parsing and
  *  state-mapping logic can be unit-tested without a Sailfish SDK.
  *
  *  It owns none of the daemon/spawn logic (that lives in sailscale.c); it only
  *  knows how to read Sailscale's stable `status` contract and map the `state`
  *  string to the enum the supervisor acts on.
+ *
+ *  json-c is used (not json-glib) because it is the JSON library Sailfish's own
+ *  ConnMan already depends on, and is available as a Sailfish package.
  *
  *  Copyright (C) 2026 Sailscale contributors.
  *  SPDX-License-Identifier: BSD-3-Clause
