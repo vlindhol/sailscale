@@ -43,7 +43,7 @@
  */
 #include <connman/vpn/plugins/vpn.h>
 
-/* Pure status-parsing logic (glib/json-glib only), unit-tested separately. */
+/* Pure status-parsing logic (glib/json-c only), unit-tested separately. */
 #include "sailscale-status.h"
 
 /*
