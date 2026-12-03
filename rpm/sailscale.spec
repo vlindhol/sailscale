@@ -71,9 +71,9 @@ install -m 0644 packaging/sailscale.conf \
     %{buildroot}%{_sysconfdir}/connman/vpn-plugin/sailscale.conf
 
 # Provider provisioning .config (VPN_STORAGEDIR)
-install -d %{buildroot}/var/lib/connman-vpn
+install -d %{buildroot}%{_sharedstatedir}/connman-vpn
 install -m 0644 vpn-plugin/sailscale.config \
-    %{buildroot}/var/lib/connman-vpn/sailscale.config
+    %{buildroot}%{_sharedstatedir}/connman-vpn/sailscale.config
 
 %check
 # Unit-test the pure plugin logic (glib/json-c only), already portable.
@@ -86,4 +86,4 @@ make -C vpn-plugin test
 %{_libexecdir}/sailscale/tailscaled
 %{_libdir}/connman/plugins-vpn/sailscale.so
 %config %{_sysconfdir}/connman/vpn-plugin/sailscale.conf
-%config /var/lib/connman-vpn/sailscale.config
+%config %{_sharedstatedir}/connman-vpn/sailscale.config
