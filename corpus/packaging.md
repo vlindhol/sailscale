@@ -11,9 +11,11 @@ Sailscale is distributed as an RPM for Sailfish OS 5.x (aarch64).
   (downloaded + checksum-verified). Those land in `dist/` before the spec runs.
 - `packaging/sailscale.conf` — the ConnMan VPN plugin configuration, installed
   to `/etc/connman/vpn-plugin/sailscale.conf`.
-- `vpn-plugin/sailscale.config` — the provider provisioning file, installed to
-  `/var/lib/connman-vpn/sailscale.config`, which makes the VPN appear in the
-  system connectivity UI.
+- `vpn-plugin/sailscale.config` — the provider provisioning file. It is **not
+  packaged yet**: its correct installed location on Sailfish (multiuser/sailjail
+  provisioning) is still to be determined, and the plugin works without it
+  (a connection can be created via the Settings UI or the ConnMan Manager API).
+  It is kept in-tree as the intended provisioning source.
 
 The spec lives in `rpm/` per the `mb2`/`sfdk` (and Sailfish OBS `tar_git`)
 convention, and is built with `mb2 --target SailfishOS-<ver>-aarch64 build` or
