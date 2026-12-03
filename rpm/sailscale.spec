@@ -80,4 +80,4 @@ make -C vpn-plugin test
 %{_bindir}/sailscale-tailscale
 %{_libexecdir}/sailscale/tailscaled
 %{_libdir}/connman/plugins-vpn/sailscale.so
-%config %{_sysconfdir}/connman/vpn-plugin/sailscale.conf
+%{_sysconfdir}/connman/vpn-plugin/sailscale.conf
