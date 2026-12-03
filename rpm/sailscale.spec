@@ -100,7 +100,3 @@ make -C vpn-plugin test
 %{_libdir}/connman/plugins-vpn/sailscale.so
 %config %{_sysconfdir}/connman/vpn-plugin/sailscale.conf
 %config /var/lib/connman-vpn/sailscale.config
-
-%changelog
-* Thu Dec 03 2026 Ville Lindholm <ville@lindholm.dev> - 0.1.0-1
-- Build-ready: bundle Tailscale, build sailscale-ctl and the ConnMan VPN plugin
