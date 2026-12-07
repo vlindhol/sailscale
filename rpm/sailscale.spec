@@ -81,17 +81,17 @@ echo "Extracting Tailscale..."
 tar -xzf "build/tailscale/${TS_TARBALL}" -C build/tailscale
 
 # --- Build sailscale-ctl (Rust) ---
-# OBS builds are offline, so dependencies must be vendored.
-# The source tarball must include sailscale-ctl/vendor/ and
-# sailscale-ctl/.cargo/config.toml (run vendor-deps.sh before release).
+# OBS builds are offline and need vendored deps. GitHub Actions CI can fetch online.
 echo "Building sailscale-ctl..."
 TS_VERSION="$(cat tailscale/VERSION)"
 cd sailscale-ctl
-if [ ! -d vendor ]; then
-    echo "ERROR: Rust dependencies not vendored. Run ./vendor-deps.sh first." >&2
-    exit 1
+if [ -d vendor ]; then
+    echo "Using vendored dependencies (offline build)..."
+    SAILSCALE_TAILSCALE_VERSION="${TS_VERSION}" cargo build --release --offline
+else
+    echo "Fetching dependencies online..."
+    SAILSCALE_TAILSCALE_VERSION="${TS_VERSION}" cargo build --release
 fi
-SAILSCALE_TAILSCALE_VERSION="${TS_VERSION}" cargo build --release --offline
 cd ..
 
 # --- Build the ConnMan VPN plugin (C) ---

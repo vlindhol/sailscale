@@ -214,7 +214,11 @@ impl Shim {
             let stderr = String::from_utf8_lossy(&output.stderr);
             let msg = stderr.trim();
             if !msg.is_empty() {
-                return Err(format!("tailscale {}: {}", args.first().unwrap_or(&""), msg));
+                return Err(format!(
+                    "tailscale {}: {}",
+                    args.first().unwrap_or(&""),
+                    msg
+                ));
             }
             return Err(format!(
                 "tailscale {}: exit code {}",

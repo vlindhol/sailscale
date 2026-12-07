@@ -146,7 +146,8 @@ jobs:
       - name: Verify Rust types can parse the CLI output
         run: |
           cd sailscale-ctl
-          # Add a test binary that parses the real CLI output
+          # Create bin directory and add a test binary that parses the real CLI output
+          mkdir -p src/bin
           cat > src/bin/schema_check.rs << 'EOF'
           //! Verify that the schema types can parse real tailscale CLI output.
           use sailscale_ctl::schema::{CLIVersion, DaemonStatus};
@@ -173,17 +174,11 @@ jobs:
           }
           EOF
 
-          # Make schema module public for the test binary
-          if ! grep -q "pub mod schema" src/lib.rs 2>/dev/null; then
-            echo "pub mod schema;" > src/lib.rs
-          fi
-
           version="$(cat ../tailscale/VERSION)"
           SAILSCALE_TAILSCALE_VERSION="${version}" cargo run --bin schema_check
 
           # Clean up
-          rm src/bin/schema_check.rs
-          rm -f src/lib.rs
+          rm -rf src/bin
 
   shellcheck:
     name: Shellcheck

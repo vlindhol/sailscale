@@ -209,7 +209,8 @@ mod tests {
 
     #[test]
     fn test_up_json_block_parse() {
-        let json = r#"{"AuthURL":"https://login.tailscale.com/a/abc123","BackendState":"NeedsLogin"}"#;
+        let json =
+            r#"{"AuthURL":"https://login.tailscale.com/a/abc123","BackendState":"NeedsLogin"}"#;
         let block: UpJsonBlock = serde_json::from_str(json).unwrap();
         assert_eq!(block.auth_url, "https://login.tailscale.com/a/abc123");
         assert_eq!(block.backend_state, "NeedsLogin");
