@@ -12,7 +12,7 @@ mod args;
 mod schema;
 mod shim;
 
-use std::io::{self, Write};
+use std::io;
 use std::process::ExitCode;
 
 use args::Args;

@@ -27,3 +27,5 @@ ui_*
 .vscode/
 .idea/
 *.swp
+# Rust build artifacts
+sailscale-ctl/target/

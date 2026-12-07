@@ -65,9 +65,9 @@ pub struct DaemonStatus {
     pub backend_state: String,
     #[serde(rename = "TUN")]
     pub tun: bool,
-    #[serde(default)]
+    #[serde(default, rename = "TailscaleIPs")]
     pub tailscale_ips: Vec<String>,
-    #[serde(default)]
+    #[serde(default, rename = "AuthURL")]
     pub auth_url: String,
     #[serde(rename = "Self")]
     pub self_peer: Option<PeerStatus>,
@@ -115,11 +115,11 @@ impl DaemonStatus {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct PeerStatus {
-    #[serde(default)]
+    #[serde(default, rename = "DNSName")]
     pub dns_name: String,
     #[serde(default)]
     pub host_name: String,
-    #[serde(default)]
+    #[serde(default, rename = "TailscaleIPs")]
     pub tailscale_ips: Vec<String>,
     #[serde(default)]
     pub online: bool,
@@ -141,6 +141,7 @@ impl PeerStatus {
 pub struct CLIVersion {
     pub long: String,
     #[serde(default)]
+    #[allow(dead_code)]
     pub short: String,
     #[serde(rename = "daemonLong")]
     pub daemon_long: Option<String>,
@@ -150,7 +151,7 @@ pub struct CLIVersion {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct UpJsonBlock {
-    #[serde(default)]
+    #[serde(default, rename = "AuthURL")]
     pub auth_url: String,
     #[serde(default)]
     pub backend_state: String,
