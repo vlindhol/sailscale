@@ -1,13 +1,12 @@
 # Sailscale RPM spec (Sailfish OS 5.x, aarch64).
 #
-# Build-ready (unlike the earlier skeleton): this actually compiles the control
-# binary, fetches the pinned Tailscale bundle, builds the ConnMan VPN plugin,
-# and installs everything. It follows the layout `mb2`/`sfdk` expect: the spec
-# lives in rpm/, and the project is packaged as the Source0 tarball (tar_git).
+# Compiles the ConnMan VPN plugin (sailscale.so) and packages it with two
+# inputs built outside the Sailfish SDK: a pure-Go control binary and the
+# pre-fetched static Tailscale binaries. Those land in dist/ before this runs.
 #
-# Built with:
+# Build with mb2:
 #   mb2 --target SailfishOS-<ver>-aarch64 build
-# or in CI via the coderus/github-sfos-build action (arch aarch64).
+# or via the coderus/github-sfos-build GitHub Action.
 
 Name:       sailscale
 Version:    0.1.0
@@ -15,88 +14,63 @@ Release:    1
 Summary:    Tailscale client for Sailfish OS
 License:    BSD-3-Clause
 Group:      System
-Url:        https://github.com/vlindhol/sailscale
+URL:        https://github.com/vlindhol/sailscale
 
+# mb2 synthesizes the tarball from the working copy; this line is declarative.
 Source0:    %{name}-%{version}.tar.gz
 
-# Bundled Tailscale version (single source of truth: tailscale/VERSION).
-%define tailscale_version 1.104.7
-
-BuildRequires: connman-devel >= 1.32
+BuildRequires: connman-devel
 BuildRequires: pkgconfig(glib-2.0)
-BuildRequires: pkgconfig(json-glib-1.0)
+BuildRequires: pkgconfig(json-c)
 BuildRequires: pkgconfig(dbus-1)
-BuildRequires: golang
-BuildRequires: curl
-BuildRequires: tar
-BuildRequires: gzip
 
-Requires:      connman >= 1.32
-Requires:      json-glib
+Requires:      connman
+Requires:      json-c
 Requires:      sailjail
 
 %description
 Sailscale wraps the official Tailscale on Sailfish OS: a ConnMan VPN plugin
-supervises the bundled tailscaled daemon, and a short-lived Go helper
-(sailscale-ctl) controls it over Tailscale's LocalAPI.
+supervises the bundled tailscaled daemon, and a Go helper (sailscale-ctl)
+controls it over Tailscale's LocalAPI.
 
 %prep
 %setup -q
 
 %build
-# 1. The short-lived control binary (pure Go, no cgo): cross-compile for the
-#    aarch64 target and inject the pinned Tailscale version.
-pushd sailscale-ctl
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
-    go build -ldflags "-X main.bundledTailscaleVersion=%{tailscale_version}" \
-    -o ../sailscale-ctl .
-popd
-
-# 2. The bundled Tailscale (pinned tarball, downloaded + checksum-verified by
-#    the fetch script, then extracted under build/tailscale/).
-sh tailscale/fetch.sh
-
-# 3. The ConnMan VPN plugin (sailscale.so) + its pure status helper.
-gcc $(pkg-config --cflags --libs glib-2.0 dbus-1 json-glib-1.0) \
+# Only the ConnMan VPN plugin is compiled here; everything else is pre-built.
+gcc -Wall -Wextra \
+    $(pkg-config --cflags glib-2.0 dbus-1 json-c) \
     -fPIC -shared \
     vpn-plugin/sailscale.c vpn-plugin/sailscale-status.c \
-    -o sailscale.so
+    -o sailscale.so \
+    $(pkg-config --libs glib-2.0 dbus-1 json-c)
 
 %install
 rm -rf %{buildroot}
 
-# Control binary
-install -d %{buildroot}%{_bindir}
-install -m 0755 sailscale-ctl %{buildroot}%{_bindir}/sailscale-ctl
+# Control binary (pre-built, pure Go / arm64)
+install -D -m 0755 dist/sailscale-ctl %{buildroot}%{_bindir}/sailscale-ctl
 
-# Bundled Tailscale
-install -d %{buildroot}%{_libexecdir}/sailscale
-install -m 0755 build/tailscale/tailscale_%{tailscale_version}_arm64/tailscaled \
-    %{buildroot}%{_libexecdir}/sailscale/tailscaled
-install -m 0755 build/tailscale/tailscale_%{tailscale_version}_arm64/tailscale \
-    %{buildroot}%{_bindir}/sailscale-tailscale
+# Bundled Tailscale (pre-fetched)
+install -D -m 0755 dist/tailscaled %{buildroot}%{_libexecdir}/sailscale/tailscaled
+install -D -m 0755 dist/tailscale  %{buildroot}%{_bindir}/sailscale-tailscale
 
-# ConnMan VPN plugin + privilege-model config
-install -d %{buildroot}%{_libdir}/connman/plugins-vpn
-install -m 0755 sailscale.so %{buildroot}%{_libdir}/connman/plugins-vpn/sailscale.so
-install -d %{buildroot}%{_sysconfdir}/connman/vpn-plugin
-install -m 0644 packaging/sailscale.conf \
+# ConnMan VPN plugin
+install -D -m 0755 sailscale.so %{buildroot}%{_libdir}/connman/plugins-vpn/sailscale.so
+
+# Plugin privilege config (noreplace: preserve user edits on upgrade)
+install -D -m 0644 packaging/sailscale.conf \
     %{buildroot}%{_sysconfdir}/connman/vpn-plugin/sailscale.conf
 
-# Provider provisioning .config (VPN_STORAGEDIR)
-install -d %{buildroot}/var/lib/connman-vpn
-install -m 0644 vpn-plugin/sailscale.config \
-    %{buildroot}/var/lib/connman-vpn/sailscale.config
-
 %check
-# Unit-test the pure plugin logic (glib/json-glib only), already portable.
 make -C vpn-plugin test
 
 %files
 %defattr(-,root,root,-)
+%license LICENSE
 %{_bindir}/sailscale-ctl
 %{_bindir}/sailscale-tailscale
+%dir %{_libexecdir}/sailscale
 %{_libexecdir}/sailscale/tailscaled
 %{_libdir}/connman/plugins-vpn/sailscale.so
-%config %{_sysconfdir}/connman/vpn-plugin/sailscale.conf
-%config /var/lib/connman-vpn/sailscale.config
+%config(noreplace) %{_sysconfdir}/connman/vpn-plugin/sailscale.conf

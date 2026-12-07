@@ -38,15 +38,15 @@ VPN provider in the Sailfish OS networking stack. It is loaded into `connman-vpn
 The plugin owns no Tailscale logic and parses no third-party JSON. Its only
 transport to `tailscaled` state is `sailscale-ctl --socket ... status`, which
 emits Sailscale's own stable `status` contract; the plugin reads the `state`
-string and the first `tailscaleIPs` entry with JSON-GLib. The CLI's
+string and the first `tailscaleIPs` entry with json-c. The CLI's
 "subject to change" JSON schema is owned by `sailscale-ctl`'s translation layer
 (`internal/schema`) alone, not by the plugin.
 
 ## Testability
 
-The status parsing (`state` string → enum, plus JSON-GLib extraction of the
+The status parsing (`state` string → enum, plus json-c extraction of the
 first `tailscaleIPs`) is split out into a pure module, `sailscale-status.[ch]`,
-that depends only on GLib and JSON-GLib — no ConnMan, D-Bus, or spawning. It is
+that depends only on GLib and json-c — no ConnMan, D-Bus, or spawning. It is
 unit-tested by `sailscale-status-test.c`, built and run with the `vpn-plugin/`
 Makefile (`make test`), and exercised by CI. The daemon-supervisor logic in
 `sailscale.c` (spawning via `connman_task`, provider-state transitions) is not
