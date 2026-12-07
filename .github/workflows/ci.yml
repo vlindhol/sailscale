@@ -25,6 +25,9 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      - name: Ensure components installed
+        run: rustup component add rustfmt clippy
+
       - name: Check formatting
         run: cargo fmt --check
 
