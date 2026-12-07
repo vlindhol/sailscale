@@ -60,6 +60,31 @@ func TestStatusSchema(t *testing.T) {
 	}
 }
 
+// TestStatusSchemaNeedsLogin verifies the NeedsLogin state includes the AuthURL.
+func TestStatusSchemaNeedsLogin(t *testing.T) {
+	fixture := readFixture(t, "status-needslogin.json")
+
+	var st schema.DaemonStatus
+	if err := json.Unmarshal(fixture, &st); err != nil {
+		t.Fatalf("fixture no longer matches DaemonStatus: %v", err)
+	}
+
+	if st.BackendState != "NeedsLogin" {
+		t.Errorf("BackendState = %q, want NeedsLogin", st.BackendState)
+	}
+	if st.AuthURL != "https://login.tailscale.com/a/abc123def456" {
+		t.Errorf("AuthURL = %q, want https://login.tailscale.com/a/abc123def456", st.AuthURL)
+	}
+
+	view := st.ToView()
+	if view.State != "NeedsLogin" {
+		t.Errorf("view.State = %q, want NeedsLogin", view.State)
+	}
+	if view.AuthURL != "https://login.tailscale.com/a/abc123def456" {
+		t.Errorf("view.AuthURL = %q, want https://login.tailscale.com/a/abc123def456", view.AuthURL)
+	}
+}
+
 // TestVersionSchema pins the schema we depend on from `tailscale version --json`.
 func TestVersionSchema(t *testing.T) {
 	fixture := readFixture(t, "version.json")
@@ -117,6 +142,48 @@ func TestShimExec(t *testing.T) {
 			t.Errorf("Down: %v", err)
 		}
 	})
+
+	t.Run("login returns auth URL", func(t *testing.T) {
+		var buf bytes.Buffer
+		s := newShim(fake, "")
+		if err := s.Login(ctx, &buf); err != nil {
+			t.Fatalf("Login: %v", err)
+		}
+		out := buf.String()
+		if !strings.Contains(out, `"authURL"`) {
+			t.Errorf("login output missing authURL field\n%s", out)
+		}
+		if !strings.Contains(out, `https://login.tailscale.com/a/test123`) {
+			t.Errorf("login output missing expected URL\n%s", out)
+		}
+	})
+
+	t.Run("login error when CLI fails with no URL", func(t *testing.T) {
+		// Make a fake CLI that fails for up --json
+		failDir := t.TempDir()
+		failScript := "#!/bin/sh\necho 'daemon not running' >&2; exit 1\n"
+		failPath := filepath.Join(failDir, "tailscale")
+		if err := os.WriteFile(failPath, []byte(failScript), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		var buf bytes.Buffer
+		s := newShim(failPath, "")
+		err := s.Login(ctx, &buf)
+		if err == nil {
+			t.Fatal("Login should return error when CLI fails with no output")
+		}
+		if !strings.Contains(err.Error(), "daemon not running") {
+			t.Errorf("error should contain stderr message, got: %v", err)
+		}
+	})
+
+	t.Run("logout passes through", func(t *testing.T) {
+		s := newShim(fake, "")
+		if err := s.Logout(ctx, false); err != nil {
+			t.Errorf("Logout: %v", err)
+		}
+	})
 }
 
 // makeFakeCLI writes a fake `tailscale` executable that emits the fixture JSON
@@ -130,7 +197,12 @@ func makeFakeCLI(t *testing.T) string {
 		"case \"$1\" in\n" +
 		"  status) cat " + shellQuote(filepath.Join(dir, "status.json")) + " ;;\n" +
 		"  version) cat " + shellQuote(filepath.Join(dir, "version.json")) + " ;;\n" +
-		"  up|down) exit 0 ;;\n" +
+		"  up)\n" +
+		"    if echo \"$@\" | grep -q '\\-\\-json'; then\n" +
+		"      echo '{\"AuthURL\":\"https://login.tailscale.com/a/test123\",\"BackendState\":\"NeedsLogin\"}'\n" +
+		"    fi\n" +
+		"    exit 0 ;;\n" +
+		"  down|logout) exit 0 ;;\n" +
 		"esac\n"
 
 	path := filepath.Join(dir, "tailscale")

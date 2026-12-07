@@ -15,6 +15,7 @@ type StatusView struct {
 	Version      string     `json:"version"`
 	TUN          bool       `json:"tun"`
 	TailscaleIPs []string   `json:"tailscaleIPs,omitempty"`
+	AuthURL      string     `json:"authURL,omitempty"`
 	Self         *PeerView  `json:"self,omitempty"`
 	Peers        []PeerView `json:"peers"`
 }
@@ -40,6 +41,7 @@ type DaemonStatus struct {
 	BackendState string                `json:"BackendState"`
 	TUN          bool                  `json:"TUN"`
 	TailscaleIPs []string              `json:"TailscaleIPs"`
+	AuthURL      string                `json:"AuthURL"`
 	Self         *PeerStatus           `json:"Self"`
 	Peer         map[string]PeerStatus `json:"Peer"`
 }
@@ -51,6 +53,7 @@ func (d DaemonStatus) ToView() StatusView {
 		Version:      d.Version,
 		TUN:          d.TUN,
 		TailscaleIPs: d.TailscaleIPs,
+		AuthURL:      d.AuthURL,
 	}
 	if d.Self != nil {
 		v.Self = &PeerView{Name: d.Self.Name(), IPs: d.Self.TailscaleIPs, Online: d.Self.Online}
@@ -90,4 +93,11 @@ type CLIVersion struct {
 	Long       string `json:"long"`
 	Short      string `json:"short"`
 	DaemonLong string `json:"daemonLong,omitempty"`
+}
+
+// LoginView is the stable JSON sailscale-ctl emits for a login command.
+type LoginView struct {
+	// AuthURL is the URL the user must visit to authenticate. Empty if the
+	// device is already authenticated or if login failed to produce a URL.
+	AuthURL string `json:"authURL"`
 }

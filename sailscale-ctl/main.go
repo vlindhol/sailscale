@@ -1,9 +1,9 @@
 // Command sailscale-ctl is the short-lived Sailscale control binary.
 //
 // It is a thin shim over the bundled tailscale CLI: it execs the CLI's
-// *local* features (up, down, status, version) that talk to tailscaled over
-// its LocalAPI, and translates their JSON output for a narrow machine
-// contract. It runs on demand and exits; it is not a service.
+// *local* features (up, down, login, logout, status, version) that talk to
+// tailscaled over its LocalAPI, and translates their JSON output for a narrow
+// machine contract. It runs on demand and exits; it is not a service.
 //
 // Boundary: sailscale-ctl owns no Tailscale logic and does not talk to the
 // LocalAPI itself — peer negotiation, DERP, WireGuard, routing, and DNS all
@@ -13,6 +13,8 @@
 //
 //	up       tailscale up
 //	down     tailscale down
+//	login    tailscale login (auth URL parsed and re-emitted as JSON)
+//	logout   tailscale logout (--purge removes local state/keys)
 //	status   tailscale status --json (parsed and re-emitted)
 //	version  tailscale version --json (parsed and re-emitted)
 package main
@@ -31,6 +33,8 @@ Usage:
 Commands (local features only):
   up       bring the tailnet online
   down     take the tailnet offline
+  login    initiate interactive login (prints auth URL as JSON)
+  logout   sign out of the tailnet (use --purge to wipe local state)
   status   print self status, Tailscale IPs, and peers (JSON)
   version  print the bundled and client tailscale versions (JSON)
 
@@ -39,6 +43,7 @@ Flags:
                      (default: /usr/bin/sailscale-tailscale)
   --socket PATH      tailscaled control socket to target
                      (default: tailscaled's own default)
+  --purge            with logout: remove local state/keys (default: false)
   -h, --help         show this help
 `
 
@@ -51,7 +56,7 @@ func main() {
 		os.Exit(0)
 	}
 
-	cmd, tailscalePath, socket, err := parseArgs(args)
+	cmd, tailscalePath, socket, purge, err := parseArgs(args)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sailscale-ctl: %v\n\n%s", err, usage)
 		os.Exit(2)
@@ -64,6 +69,10 @@ func main() {
 		exitErr(shim.Up(ctx))
 	case "down":
 		exitErr(shim.Down(ctx))
+	case "login":
+		exitErr(shim.Login(ctx, os.Stdout))
+	case "logout":
+		exitErr(shim.Logout(ctx, purge))
 	case "status":
 		exitErr(shim.Status(ctx, os.Stdout))
 	case "version":

@@ -8,7 +8,7 @@ import (
 
 func TestParseArgs(t *testing.T) {
 	t.Run("no args", func(t *testing.T) {
-		cmd, cli, sock, err := parseArgs(nil)
+		cmd, cli, sock, purge, err := parseArgs(nil)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -21,10 +21,13 @@ func TestParseArgs(t *testing.T) {
 		if sock != "" {
 			t.Errorf("socket = %q, want empty", sock)
 		}
+		if purge {
+			t.Error("purge = true, want false")
+		}
 	})
 
 	t.Run("command only", func(t *testing.T) {
-		cmd, _, _, err := parseArgs([]string{"status"})
+		cmd, _, _, _, err := parseArgs([]string{"status"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -34,7 +37,7 @@ func TestParseArgs(t *testing.T) {
 	})
 
 	t.Run("tailscale flag before command", func(t *testing.T) {
-		cmd, cli, _, err := parseArgs([]string{"--tailscale", "/tmp/tailscale", "status"})
+		cmd, cli, _, _, err := parseArgs([]string{"--tailscale", "/tmp/tailscale", "status"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -47,7 +50,7 @@ func TestParseArgs(t *testing.T) {
 	})
 
 	t.Run("tailscale flag after command", func(t *testing.T) {
-		cmd, cli, _, err := parseArgs([]string{"up", "--tailscale", "/tmp/tailscale"})
+		cmd, cli, _, _, err := parseArgs([]string{"up", "--tailscale", "/tmp/tailscale"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -60,7 +63,7 @@ func TestParseArgs(t *testing.T) {
 	})
 
 	t.Run("tailscale equals form", func(t *testing.T) {
-		_, cli, _, err := parseArgs([]string{"--tailscale=/tmp/tailscale", "down"})
+		_, cli, _, _, err := parseArgs([]string{"--tailscale=/tmp/tailscale", "down"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -70,7 +73,7 @@ func TestParseArgs(t *testing.T) {
 	})
 
 	t.Run("socket flag", func(t *testing.T) {
-		cmd, _, sock, err := parseArgs([]string{"--socket", "/tmp/s.sock", "status"})
+		cmd, _, sock, _, err := parseArgs([]string{"--socket", "/tmp/s.sock", "status"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -83,7 +86,7 @@ func TestParseArgs(t *testing.T) {
 	})
 
 	t.Run("socket equals form", func(t *testing.T) {
-		_, _, sock, err := parseArgs([]string{"--socket=/tmp/s.sock", "status"})
+		_, _, sock, _, err := parseArgs([]string{"--socket=/tmp/s.sock", "status"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -93,23 +96,36 @@ func TestParseArgs(t *testing.T) {
 	})
 
 	t.Run("--tailscale with no value", func(t *testing.T) {
-		_, _, _, err := parseArgs([]string{"--tailscale"})
+		_, _, _, _, err := parseArgs([]string{"--tailscale"})
 		if err == nil {
 			t.Fatal("expected error for --tailscale without a path")
 		}
 	})
 
 	t.Run("--socket with no value", func(t *testing.T) {
-		_, _, _, err := parseArgs([]string{"--socket"})
+		_, _, _, _, err := parseArgs([]string{"--socket"})
 		if err == nil {
 			t.Fatal("expected error for --socket without a path")
 		}
 	})
 
 	t.Run("extra positional arg", func(t *testing.T) {
-		_, _, _, err := parseArgs([]string{"status", "extra"})
+		_, _, _, _, err := parseArgs([]string{"status", "extra"})
 		if err == nil {
 			t.Fatal("expected error for unexpected positional argument")
+		}
+	})
+
+	t.Run("--purge flag", func(t *testing.T) {
+		cmd, _, _, purge, err := parseArgs([]string{"logout", "--purge"})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cmd != "logout" {
+			t.Errorf("cmd = %q, want logout", cmd)
+		}
+		if !purge {
+			t.Error("purge = false, want true")
 		}
 	})
 }
@@ -140,6 +156,36 @@ func TestCliArgs(t *testing.T) {
 			if got[i] != want[i] {
 				t.Fatalf("cliArgs = %v, want %v", got, want)
 			}
+		}
+	})
+}
+
+func TestParseAuthURL(t *testing.T) {
+	t.Run("typical output", func(t *testing.T) {
+		output := `To authenticate, visit:
+
+	https://login.tailscale.com/a/abc123def456
+
+`
+		got := parseAuthURL(output)
+		want := "https://login.tailscale.com/a/abc123def456"
+		if got != want {
+			t.Errorf("parseAuthURL = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("no URL", func(t *testing.T) {
+		output := "Some error message without a URL"
+		got := parseAuthURL(output)
+		if got != "" {
+			t.Errorf("parseAuthURL = %q, want empty", got)
+		}
+	})
+
+	t.Run("empty", func(t *testing.T) {
+		got := parseAuthURL("")
+		if got != "" {
+			t.Errorf("parseAuthURL = %q, want empty", got)
 		}
 	})
 }
