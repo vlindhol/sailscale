@@ -3,8 +3,18 @@
 //! This module pins the subset of the bundled tailscale CLI's JSON output that
 //! sailscale-ctl depends on, and defines the narrow, stable JSON it re-emits.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::HashMap;
+
+/// Deserialize a value that might be null as the default.
+fn deserialize_null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    let opt = Option::deserialize(deserializer)?;
+    Ok(opt.unwrap_or_default())
+}
 
 // ============================================================================
 // Output views (the stable JSON sailscale-ctl emits)
@@ -65,7 +75,11 @@ pub struct DaemonStatus {
     pub backend_state: String,
     #[serde(rename = "TUN")]
     pub tun: bool,
-    #[serde(default, rename = "TailscaleIPs")]
+    #[serde(
+        default,
+        rename = "TailscaleIPs",
+        deserialize_with = "deserialize_null_default"
+    )]
     pub tailscale_ips: Vec<String>,
     #[serde(default, rename = "AuthURL")]
     pub auth_url: String,
