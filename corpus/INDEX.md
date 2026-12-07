@@ -12,3 +12,4 @@ lands, and keep this index up to date.
 | `connman-vpn-plugin.md` | The ConnMan VPN plugin (`sailscale.so`) supervisor + status relay |
 | `standalone-app.md` | The Silica QML app (`harbour-sailscale`) for status, peers, login, and settings |
 | `packaging.md` | The RPM spec and plugin configuration that are shipped |
+| `settings-integration.md` | The jolla-settings entry for quick status/connect/disconnect |
