@@ -22,6 +22,15 @@
 #include <config.h>
 #endif
 
+/*
+ * ConnMan's in-tree plugins get VERSION from an autotools-generated <config.h>;
+ * we build with plain gcc, so define the plugin's own version here. It is only
+ * an identification string consumed by CONNMAN_PLUGIN_DEFINE.
+ */
+#ifndef VERSION
+#define VERSION "0.1.0"
+#endif
+
 #include <errno.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -43,7 +52,7 @@
  */
 #include <connman/vpn/plugins/vpn.h>
 
-/* Pure status-parsing logic (glib/json-glib only), unit-tested separately. */
+/* Pure status-parsing logic (glib/json-c only), unit-tested separately. */
 #include "sailscale-status.h"
 
 /*

@@ -13,7 +13,7 @@ logic — see `../../corpus/connman-vpn-plugin.md` for the full picture.
 | File | Purpose |
 |------|---------|
 | `sailscale.c` | The plugin: `connect()` spawns `tailscaled`, `disconnect()` stops it, and a poller relays its state via `sailscale-ctl status`. |
-| `sailscale-status.[ch]` | Pure status-parsing logic (glib/json-glib only), unit-tested. |
+| `sailscale-status.[ch]` | Pure status-parsing logic (glib/json-c only), unit-tested. |
 | `sailscale-status-test.c` | Unit tests for `sailscale-status` (run with `make test`). |
 | `Makefile` | Builds and runs the `sailscale-status` unit tests. |
 | `sailscale.config` | Provider provisioning file, installed to `/var/lib/connman-vpn/`. |
