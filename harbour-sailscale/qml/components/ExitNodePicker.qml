@@ -14,6 +14,8 @@ Column {
     width: parent.width
     spacing: Theme.paddingSmall
 
+    property bool initialized: false
+
     ComboBox {
         id: exitNodeCombo
         width: parent.width
@@ -33,6 +35,8 @@ Column {
         }
 
         onCurrentIndexChanged: {
+            if (!exitNodePicker.initialized) return
+
             if (currentIndex === 0) {
                 // "None" selected
                 sailscale.setExitNode("")
@@ -58,6 +62,10 @@ Column {
                 }
             }
             return 0
+        }
+
+        Component.onCompleted: {
+            exitNodePicker.initialized = true
         }
     }
 

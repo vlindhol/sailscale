@@ -3,7 +3,6 @@
  */
 
 #include "peermodel.h"
-#include "sailscalecontroller.h"
 
 PeerModel::PeerModel(QObject *parent)
     : QAbstractListModel(parent)
@@ -50,12 +49,6 @@ QHash<int, QByteArray> PeerModel::roleNames() const
 int PeerModel::count() const
 {
     return m_peers.count();
-}
-
-void PeerModel::updateFromStatus()
-{
-    // This slot is connected to SailscaleController::statusChanged
-    // The actual peer data is set via setPeers()
 }
 
 void PeerModel::setPeers(const QVariantList &peers)

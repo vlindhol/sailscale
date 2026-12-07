@@ -10,8 +10,6 @@
 #include <QAbstractListModel>
 #include <QVariantList>
 
-class SailscaleController;
-
 class PeerModel : public QAbstractListModel
 {
     Q_OBJECT
@@ -34,7 +32,6 @@ public:
     int count() const;
 
 public slots:
-    void updateFromStatus();
     void setPeers(const QVariantList &peers);
 
 signals:

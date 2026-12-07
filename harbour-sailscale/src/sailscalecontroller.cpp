@@ -26,6 +26,11 @@ SailscaleController::SailscaleController(QObject *parent)
     // Set up status polling
     QObject::connect(&m_statusTimer, &QTimer::timeout,
                      this, &SailscaleController::onStatusPollTimeout);
+
+    // Pause polling when app is in background to save battery
+    QObject::connect(qApp, &QGuiApplication::applicationStateChanged,
+                     this, &SailscaleController::onApplicationStateChanged);
+
     m_statusTimer.start(STATUS_POLL_INTERVAL_MS);
 
     // Initial status fetch
@@ -254,13 +259,15 @@ void SailscaleController::onProcessFinished(int exitCode, QProcess::ExitStatus e
         } else if (m_currentCommand == QStringLiteral("login")) {
             // Check for auth URL in output
             QString out = QString::fromUtf8(output);
-            if (out.contains(QStringLiteral("https://"))) {
-                // Extract URL
-                QRegExp rx(QStringLiteral("(https://[^\\s]+)"));
-                if (rx.indexIn(out) != -1) {
-                    m_authURL = rx.cap(1);
-                    emit authURLChanged();
+            int urlStart = out.indexOf(QStringLiteral("https://"));
+            if (urlStart != -1) {
+                // Find end of URL (first whitespace or end of string)
+                int urlEnd = urlStart;
+                while (urlEnd < out.length() && !out.at(urlEnd).isSpace()) {
+                    urlEnd++;
                 }
+                m_authURL = out.mid(urlStart, urlEnd - urlStart);
+                emit authURLChanged();
             }
         } else if (m_currentCommand == QStringLiteral("logout")) {
             m_state = QStringLiteral("NeedsLogin");
@@ -274,7 +281,11 @@ void SailscaleController::onProcessFinished(int exitCode, QProcess::ExitStatus e
     if (process == m_currentProcess) {
         m_currentProcess = nullptr;
         m_currentCommand.clear();
+        m_currentArgs.clear();
     }
+
+    // Process next queued command
+    processNextCommand();
 }
 
 void SailscaleController::onProcessError(QProcess::ProcessError error)
@@ -289,6 +300,24 @@ void SailscaleController::onProcessError(QProcess::ProcessError error)
     if (process == m_currentProcess) {
         m_currentProcess = nullptr;
         m_currentCommand.clear();
+        m_currentArgs.clear();
+    }
+
+    // Process next queued command even after error
+    processNextCommand();
+}
+
+void SailscaleController::onApplicationStateChanged(Qt::ApplicationState state)
+{
+    if (state == Qt::ApplicationActive) {
+        // App came to foreground, resume polling and refresh immediately
+        if (!m_statusTimer.isActive()) {
+            m_statusTimer.start(STATUS_POLL_INTERVAL_MS);
+            refreshStatus();
+        }
+    } else if (state == Qt::ApplicationSuspended || state == Qt::ApplicationHidden) {
+        // App went to background, stop polling to save battery
+        m_statusTimer.stop();
     }
 }
 
@@ -296,14 +325,23 @@ void SailscaleController::onProcessError(QProcess::ProcessError error)
 
 void SailscaleController::runCommand(const QString &command, const QStringList &args)
 {
-    // Queue commands if one is running (simple approach: skip if busy)
+    // Queue command if one is running
     if (m_currentProcess) {
-        qDebug() << "Command" << command << "skipped, process busy with" << m_currentCommand;
+        // Don't queue duplicate status polls
+        if (command == QStringLiteral("status")) {
+            for (const auto &queued : m_commandQueue) {
+                if (queued.first == QStringLiteral("status")) {
+                    return;  // Already queued
+                }
+            }
+        }
+        m_commandQueue.append(qMakePair(command, args));
         return;
     }
 
     m_currentProcess = new QProcess(this);
     m_currentCommand = command;
+    m_currentArgs = args;
 
     QObject::connect(m_currentProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
                      this, &SailscaleController::onProcessFinished);
@@ -314,6 +352,16 @@ void SailscaleController::runCommand(const QString &command, const QStringList &
     fullArgs << command << args;
 
     m_currentProcess->start(SAILSCALE_CTL_PATH, fullArgs);
+}
+
+void SailscaleController::processNextCommand()
+{
+    if (m_commandQueue.isEmpty() || m_currentProcess) {
+        return;
+    }
+
+    auto next = m_commandQueue.takeFirst();
+    runCommand(next.first, next.second);
 }
 
 void SailscaleController::parseStatusOutput(const QByteArray &output)
@@ -369,6 +417,9 @@ void SailscaleController::parseStatusOutput(const QByteArray &output)
 
         m_peers.append(peerMap);
     }
+
+    // Notify peer model
+    emit peersChanged(m_peers);
 
     // Check if auth completed
     if (m_waitingForAuth && m_state == QStringLiteral("Running")) {

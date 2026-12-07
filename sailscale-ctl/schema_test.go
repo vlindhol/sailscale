@@ -180,7 +180,7 @@ func TestShimExec(t *testing.T) {
 
 	t.Run("logout passes through", func(t *testing.T) {
 		s := newShim(fake, "")
-		if err := s.Logout(ctx, false); err != nil {
+		if err := s.Logout(ctx, nil, false); err != nil {
 			t.Errorf("Logout: %v", err)
 		}
 	})

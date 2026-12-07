@@ -15,7 +15,6 @@
 #include <QQmlContext>
 
 #include "sailscalecontroller.h"
-#include "statusmodel.h"
 #include "peermodel.h"
 #include "notificationmanager.h"
 
@@ -33,8 +32,8 @@ int main(int argc, char *argv[])
     NotificationManager notificationManager;
 
     // Wire up peer model to controller
-    QObject::connect(&controller, &SailscaleController::statusChanged,
-                     &peerModel, &PeerModel::updateFromStatus);
+    QObject::connect(&controller, &SailscaleController::peersChanged,
+                     &peerModel, &PeerModel::setPeers);
 
     // Wire up notifications
     QObject::connect(&controller, &SailscaleController::errorOccurred,

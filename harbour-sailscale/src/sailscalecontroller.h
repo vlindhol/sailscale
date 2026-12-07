@@ -14,6 +14,7 @@
 #include <QVariantMap>
 #include <QTimer>
 #include <QProcess>
+#include <QGuiApplication>
 
 class SailscaleController : public QObject
 {
@@ -107,6 +108,7 @@ public slots:
 
 signals:
     void statusChanged();
+    void peersChanged(const QVariantList &peers);
     void exitNodeChanged();
     void acceptRoutesChanged();
     void magicDNSChanged();
@@ -122,6 +124,7 @@ private slots:
     void onStatusPollTimeout();
     void onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus);
     void onProcessError(QProcess::ProcessError error);
+    void onApplicationStateChanged(Qt::ApplicationState state);
 
 private:
     void runCommand(const QString &command, const QStringList &args = QStringList());
@@ -156,10 +159,16 @@ private:
     QTimer m_statusTimer;
     QProcess *m_currentProcess;
     QString m_currentCommand;
+    QStringList m_currentArgs;
     QString m_lastError;
 
-    // Peers (for exit node list)
+    // Command queue (command, args pairs)
+    QList<QPair<QString, QStringList>> m_commandQueue;
+
+    // Peers (for exit node list and peer model)
     QVariantList m_peers;
+
+    void processNextCommand();
 
     static const QString SAILSCALE_CTL_PATH;
     static const int STATUS_POLL_INTERVAL_MS;
