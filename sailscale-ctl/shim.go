@@ -95,6 +95,103 @@ func (s *shim) Version(ctx context.Context, w io.Writer) error {
 	return writeJSON(w, view)
 }
 
+// Login initiates interactive login by exec'ing `tailscale up`. We use `up`
+// instead of `login` because `up --json` provides structured output with the
+// auth URL, while `login` only prints to stderr.
+//
+// The daemon enters NeedsLogin state; the caller polls status to get the
+// authURL and detect when the user approves the device.
+func (s *shim) Login(ctx context.Context, w io.Writer) error {
+	// tailscale up --json emits JSON with AuthURL when login is needed.
+	// It blocks waiting for auth, so we run it briefly and parse the first
+	// JSON block which contains the auth URL.
+	cmd := exec.CommandContext(ctx, s.tailscalePath, s.cliArgs("up", "--json", "--timeout=5s")...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+
+	// Run and ignore timeout errors — we expect it to timeout while waiting
+	// for browser auth. The first JSON block with AuthURL is emitted immediately.
+	_ = cmd.Run()
+
+	// Parse the first JSON object from stdout
+	out := stdout.Bytes()
+	if len(out) == 0 {
+		// No output — check stderr for error message
+		msg := strings.TrimSpace(stderr.String())
+		if msg != "" {
+			return fmt.Errorf("tailscale up: %s", msg)
+		}
+		return fmt.Errorf("tailscale up: no output")
+	}
+
+	// The CLI may emit multiple JSON blocks; we want the first one with AuthURL
+	var authURL string
+	dec := json.NewDecoder(bytes.NewReader(out))
+	for dec.More() {
+		var block struct {
+			AuthURL      string `json:"AuthURL"`
+			BackendState string `json:"BackendState"`
+			Error        string `json:"Error"`
+		}
+		if err := dec.Decode(&block); err != nil {
+			break
+		}
+		if block.Error != "" {
+			return fmt.Errorf("tailscale up: %s", block.Error)
+		}
+		if block.AuthURL != "" {
+			authURL = block.AuthURL
+			break
+		}
+		// If already running, no auth needed
+		if block.BackendState == "Running" {
+			break
+		}
+	}
+
+	return writeJSON(w, schema.LoginView{AuthURL: authURL})
+}
+
+// parseAuthURL extracts the auth URL from tailscale login's stderr output.
+// Kept for reference but no longer used — we now use `tailscale up --json`.
+func parseAuthURL(output string) string {
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "https://") {
+			return line
+		}
+	}
+	return ""
+}
+
+// Logout signs out of the tailnet by exec'ing `tailscale logout`. When purge
+// is true, local node keys are removed so re-auth creates a fresh identity.
+func (s *shim) Logout(ctx context.Context, purge bool) error {
+	// The tailscale CLI's logout command does not have a --purge flag; instead,
+	// signing out always deauthorizes the node. To fully wipe local state, we
+	// remove the state file after logout completes.
+	if err := s.run(ctx, "logout"); err != nil {
+		return err
+	}
+	if purge {
+		// Remove tailscaled's state file so re-auth gets a fresh node identity.
+		// The path matches SAILSCALE_STATE_FILE in the vpn-plugin.
+		statePath := "/home/nemo/.local/share/sailscale/tailscaled.state"
+		if s.socket != "" {
+			// If a custom socket was provided, the state file is likely in the
+			// same directory. This is a best-effort heuristic.
+			dir := strings.TrimSuffix(s.socket, "/tailscaled.sock")
+			if dir != s.socket {
+				statePath = dir + "/tailscaled.state"
+			}
+		}
+		// Ignore errors: the file may not exist yet.
+		_ = os.Remove(statePath)
+	}
+	return nil
+}
+
 // output execs the CLI and captures its stdout for parsing.
 func (s *shim) output(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, s.tailscalePath, s.cliArgs(args...)...)
