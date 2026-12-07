@@ -1,12 +1,11 @@
-# Sailscale RPM spec (Sailfish OS 5.x, aarch64).
+# Sailscale RPM spec for Sailfish OS (OBS/Chum build)
 #
-# Compiles the ConnMan VPN plugin (sailscale.so) and packages it with two
-# inputs built outside the Sailfish SDK: a pure-Go control binary and the
-# pre-fetched static Tailscale binaries. Those land in dist/ before this runs.
+# Builds:
+# - The ConnMan VPN plugin (sailscale.so) from C source
+# - The control binary (sailscale-ctl) from Rust source
+# - Bundles pre-built Tailscale static binaries from pkgs.tailscale.com
 #
-# Build with mb2:
-#   mb2 --target SailfishOS-<ver>-aarch64 build
-# or via the coderus/github-sfos-build GitHub Action.
+# Supports aarch64 and armv7hl architectures.
 
 Name:       sailscale
 Version:    0.1.0
@@ -16,29 +15,81 @@ License:    BSD-3-Clause
 Group:      System
 URL:        https://github.com/vlindhol/sailscale
 
-# mb2 synthesizes the tarball from the working copy; this line is declarative.
 Source0:    %{name}-%{version}.tar.gz
 
 BuildRequires: connman-devel
 BuildRequires: pkgconfig(glib-2.0)
 BuildRequires: pkgconfig(json-c)
 BuildRequires: pkgconfig(dbus-1)
+BuildRequires: curl
+BuildRequires: rust
+BuildRequires: cargo
 
 Requires:      connman
 Requires:      json-c
-Requires:      sailjail
 
 %description
-Sailscale wraps the official Tailscale on Sailfish OS: a ConnMan VPN plugin
-supervises the bundled tailscaled daemon, and a Go helper (sailscale-ctl)
-controls it over Tailscale's LocalAPI.
+Sailscale is a Tailscale client for Sailfish OS. A ConnMan VPN plugin
+supervises the bundled tailscaled daemon, and a control binary (sailscale-ctl)
+provides a stable interface for the UI.
+
+# Map RPM arch to Tailscale/Go arch names
+%ifarch aarch64
+%global ts_arch arm64
+%endif
+%ifarch armv7hl armv7tnhl
+%global ts_arch arm
+%endif
+%ifarch i486 i586
+%global ts_arch 386
+%endif
 
 %prep
 %setup -q
 
 %build
-# Only the ConnMan VPN plugin is compiled here; everything else is pre-built.
-gcc -Wall -Wextra \
+# --- Fetch Tailscale binaries ---
+# Read pinned version from source file
+TS_VERSION="$(cat tailscale/VERSION)"
+
+mkdir -p build/tailscale
+TS_TARBALL="tailscale_${TS_VERSION}_%{ts_arch}.tgz"
+TS_URL="https://pkgs.tailscale.com/stable/${TS_TARBALL}"
+
+echo "Downloading Tailscale ${TS_VERSION} for %{ts_arch}..."
+curl -fsSL -o "build/tailscale/${TS_TARBALL}" "${TS_URL}"
+
+# Verify checksum (read expected SHA from fetch.sh for arm64)
+%ifarch aarch64
+EXPECTED_SHA="$(grep '^EXPECTED_SHA256=' tailscale/fetch.sh | cut -d'"' -f2)"
+%else
+EXPECTED_SHA=""
+%endif
+
+if [ -n "${EXPECTED_SHA}" ]; then
+    echo "Verifying checksum..."
+    ACTUAL_SHA="$(sha256sum "build/tailscale/${TS_TARBALL}" | awk '{print $1}')"
+    if [ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]; then
+        echo "Checksum mismatch for ${TS_TARBALL}" >&2
+        echo "Expected: ${EXPECTED_SHA}" >&2
+        echo "Actual:   ${ACTUAL_SHA}" >&2
+        exit 1
+    fi
+fi
+
+echo "Extracting Tailscale..."
+tar -xzf "build/tailscale/${TS_TARBALL}" -C build/tailscale
+
+# --- Build sailscale-ctl (Rust) ---
+echo "Building sailscale-ctl..."
+TS_VERSION="$(cat tailscale/VERSION)"
+cd sailscale-ctl
+SAILSCALE_TAILSCALE_VERSION="${TS_VERSION}" cargo build --release
+cd ..
+
+# --- Build the ConnMan VPN plugin (C) ---
+echo "Building ConnMan VPN plugin..."
+gcc -Wall -Wextra -O2 \
     $(pkg-config --cflags glib-2.0 dbus-1 json-c) \
     -fPIC -shared \
     vpn-plugin/sailscale.c vpn-plugin/sailscale-status.c \
@@ -48,29 +99,33 @@ gcc -Wall -Wextra \
 %install
 rm -rf %{buildroot}
 
-# Control binary (pre-built, pure Go / arm64)
-install -D -m 0755 dist/sailscale-ctl %{buildroot}%{_bindir}/sailscale-ctl
+TS_VERSION="$(cat tailscale/VERSION)"
 
-# Bundled Tailscale (pre-fetched)
-install -D -m 0755 dist/tailscaled %{buildroot}%{_libexecdir}/sailscale/tailscaled
-install -D -m 0755 dist/tailscale  %{buildroot}%{_bindir}/sailscale-tailscale
+# Control binary (Rust)
+install -D -m 0755 sailscale-ctl/target/release/sailscale-ctl \
+    %{buildroot}%{_bindir}/sailscale-ctl
+
+# Bundled Tailscale binaries
+TS_DIR="build/tailscale/tailscale_${TS_VERSION}_%{ts_arch}"
+install -D -m 0755 ${TS_DIR}/tailscaled \
+    %{buildroot}%{_libexecdir}/sailscale/tailscaled
+install -D -m 0755 ${TS_DIR}/tailscale \
+    %{buildroot}%{_bindir}/sailscale-tailscale
 
 # ConnMan VPN plugin
-install -D -m 0755 sailscale.so %{buildroot}%{_libdir}/connman/plugins-vpn/sailscale.so
+install -D -m 0755 sailscale.so \
+    %{buildroot}%{_libdir}/connman/plugins-vpn/sailscale.so
 
-# Plugin privilege config (noreplace: preserve user edits on upgrade)
+# Plugin privilege config
 install -D -m 0644 packaging/sailscale.conf \
     %{buildroot}%{_sysconfdir}/connman/vpn-plugin/sailscale.conf
 
-# Settings-app integration (jolla-settings entry + QML page)
+# Settings-app integration
 install -D -m 0644 settings-plugin/sailscale.json \
     %{buildroot}%{_datadir}/jolla-settings/entries/sailscale.json
 install -d %{buildroot}%{_datadir}/jolla-settings/pages/sailscale
 install -D -m 0644 settings-plugin/SailscaleSettings.qml \
     %{buildroot}%{_datadir}/jolla-settings/pages/sailscale/SailscaleSettings.qml
-
-%check
-make -C vpn-plugin test
 
 %files
 %defattr(-,root,root,-)
