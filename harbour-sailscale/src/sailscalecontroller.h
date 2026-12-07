@@ -1,0 +1,169 @@
+/*
+ * SailscaleController - Backend interface to sailscale-ctl
+ *
+ * Runs sailscale-ctl commands and parses their JSON output. Polls status
+ * periodically and emits signals for QML to react to state changes.
+ */
+
+#ifndef SAILSCALECONTROLLER_H
+#define SAILSCALECONTROLLER_H
+
+#include <QObject>
+#include <QString>
+#include <QStringList>
+#include <QVariantMap>
+#include <QTimer>
+#include <QProcess>
+
+class SailscaleController : public QObject
+{
+    Q_OBJECT
+
+    // Connection state
+    Q_PROPERTY(QString state READ state NOTIFY statusChanged)
+    Q_PROPERTY(bool connected READ isConnected NOTIFY statusChanged)
+    Q_PROPERTY(bool connecting READ isConnecting NOTIFY statusChanged)
+    Q_PROPERTY(QString ip READ ip NOTIFY statusChanged)
+    Q_PROPERTY(QStringList tailscaleIPs READ tailscaleIPs NOTIFY statusChanged)
+
+    // Self info
+    Q_PROPERTY(QString hostname READ hostname NOTIFY statusChanged)
+    Q_PROPERTY(QString dnsName READ dnsName NOTIFY statusChanged)
+    Q_PROPERTY(bool online READ isOnline NOTIFY statusChanged)
+
+    // Key expiry
+    Q_PROPERTY(QString keyExpiry READ keyExpiry NOTIFY statusChanged)
+    Q_PROPERTY(int keyExpiryDays READ keyExpiryDays NOTIFY statusChanged)
+    Q_PROPERTY(bool keyExpiringSoon READ isKeyExpiringSoon NOTIFY statusChanged)
+
+    // Settings
+    Q_PROPERTY(QString exitNode READ exitNode WRITE setExitNode NOTIFY exitNodeChanged)
+    Q_PROPERTY(QVariantList availableExitNodes READ availableExitNodes NOTIFY statusChanged)
+    Q_PROPERTY(bool acceptRoutes READ acceptRoutes WRITE setAcceptRoutes NOTIFY acceptRoutesChanged)
+    Q_PROPERTY(QStringList advertisedRoutes READ advertisedRoutes NOTIFY statusChanged)
+    Q_PROPERTY(bool magicDNS READ magicDNS WRITE setMagicDNS NOTIFY magicDNSChanged)
+
+    // Auth
+    Q_PROPERTY(QString authURL READ authURL NOTIFY authURLChanged)
+    Q_PROPERTY(bool waitingForAuth READ isWaitingForAuth NOTIFY authStateChanged)
+
+    // Version info
+    Q_PROPERTY(QString version READ version NOTIFY versionChanged)
+    Q_PROPERTY(QString daemonVersion READ daemonVersion NOTIFY versionChanged)
+
+    // Error state
+    Q_PROPERTY(QString lastError READ lastError NOTIFY errorOccurred)
+
+public:
+    explicit SailscaleController(QObject *parent = nullptr);
+    ~SailscaleController();
+
+    // Property getters
+    QString state() const;
+    bool isConnected() const;
+    bool isConnecting() const;
+    QString ip() const;
+    QStringList tailscaleIPs() const;
+
+    QString hostname() const;
+    QString dnsName() const;
+    bool isOnline() const;
+
+    QString keyExpiry() const;
+    int keyExpiryDays() const;
+    bool isKeyExpiringSoon() const;
+
+    QString exitNode() const;
+    QVariantList availableExitNodes() const;
+    bool acceptRoutes() const;
+    QStringList advertisedRoutes() const;
+    bool magicDNS() const;
+
+    QString authURL() const;
+    bool isWaitingForAuth() const;
+
+    QString version() const;
+    QString daemonVersion() const;
+
+    QString lastError() const;
+
+public slots:
+    // Connection control
+    void connect();
+    void disconnect();
+    void login();
+    void logout(bool wipeKeys = true);
+
+    // Settings
+    void setExitNode(const QString &nodeId);
+    void setAcceptRoutes(bool accept);
+    void setMagicDNS(bool enabled);
+    void setHostname(const QString &name);
+
+    // Actions
+    void refreshStatus();
+    void refreshVersion();
+    void reauthenticate();
+
+signals:
+    void statusChanged();
+    void exitNodeChanged();
+    void acceptRoutesChanged();
+    void magicDNSChanged();
+    void authURLChanged();
+    void authStateChanged();
+    void versionChanged();
+    void errorOccurred(const QString &error);
+    void keyExpiryWarning(int daysRemaining);
+    void loginSucceeded();
+    void logoutSucceeded();
+
+private slots:
+    void onStatusPollTimeout();
+    void onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus);
+    void onProcessError(QProcess::ProcessError error);
+
+private:
+    void runCommand(const QString &command, const QStringList &args = QStringList());
+    void parseStatusOutput(const QByteArray &output);
+    void parseVersionOutput(const QByteArray &output);
+    void setError(const QString &error);
+    void clearError();
+
+    // Cached status
+    QString m_state;
+    QStringList m_tailscaleIPs;
+    QString m_hostname;
+    QString m_dnsName;
+    bool m_online;
+    bool m_tun;
+    QString m_keyExpiry;
+    QString m_version;
+    QString m_daemonVersion;
+
+    // Settings state
+    QString m_exitNode;
+    QString m_lastExitNode;  // Remember for quick re-enable
+    bool m_acceptRoutes;
+    QStringList m_advertisedRoutes;
+    bool m_magicDNS;
+
+    // Auth state
+    QString m_authURL;
+    bool m_waitingForAuth;
+
+    // Runtime
+    QTimer m_statusTimer;
+    QProcess *m_currentProcess;
+    QString m_currentCommand;
+    QString m_lastError;
+
+    // Peers (for exit node list)
+    QVariantList m_peers;
+
+    static const QString SAILSCALE_CTL_PATH;
+    static const int STATUS_POLL_INTERVAL_MS;
+    static const int KEY_EXPIRY_WARNING_DAYS;
+};
+
+#endif // SAILSCALECONTROLLER_H

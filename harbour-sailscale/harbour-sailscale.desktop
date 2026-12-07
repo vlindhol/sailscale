@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Sailscale
+Icon=harbour-sailscale
+Exec=harbour-sailscale
+X-Nemo-Application-Type=silica-qt5

@@ -49,6 +49,48 @@ func (s *shim) Down(ctx context.Context) error {
 	return s.run(ctx, "down")
 }
 
+// Login starts interactive authentication by exec'ing `tailscale login`.
+// It streams output to w so the caller can see the auth URL.
+func (s *shim) Login(ctx context.Context, w io.Writer) error {
+	cmd := exec.CommandContext(ctx, s.tailscalePath, s.cliArgs("login")...)
+	cmd.Stdout = w
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("tailscale login: %w", err)
+	}
+	return nil
+}
+
+// Logout signs out of the tailnet by exec'ing `tailscale logout`.
+// If purge is true, local state files are removed after logout.
+// If args contains --keep-keys, it passes --keep-keys to logout to preserve keys.
+func (s *shim) Logout(ctx context.Context, args []string, purge bool) error {
+	cliArgs := []string{"logout"}
+	for _, arg := range args {
+		if arg == "--keep-keys" {
+			cliArgs = append(cliArgs, "--keep-keys")
+		}
+	}
+	if err := s.run(ctx, cliArgs...); err != nil {
+		return err
+	}
+	if purge {
+		// Remove tailscaled state to force fresh auth on next login
+		statePath := "/var/lib/tailscale/tailscaled.state"
+		if err := os.Remove(statePath); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("remove state: %w", err)
+		}
+	}
+	return nil
+}
+
+// Set changes tailscale settings by exec'ing `tailscale set` with the given args.
+// Supported args: --exit-node, --accept-routes, --accept-dns, --hostname
+func (s *shim) Set(ctx context.Context, args []string) error {
+	cliArgs := append([]string{"set"}, args...)
+	return s.run(ctx, cliArgs...)
+}
+
 // run execs the CLI with the given args, streaming its stdout/stderr to our own
 // so the user sees the CLI's messages verbatim. Exit codes propagate as errors.
 func (s *shim) run(ctx context.Context, args ...string) error {

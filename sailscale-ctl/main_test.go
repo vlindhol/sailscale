@@ -8,12 +8,15 @@ import (
 
 func TestParseArgs(t *testing.T) {
 	t.Run("no args", func(t *testing.T) {
-		cmd, cli, sock, purge, err := parseArgs(nil)
+		cmd, cmdArgs, cli, sock, purge, err := parseArgs(nil)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if cmd != "" {
 			t.Errorf("cmd = %q, want empty", cmd)
+		}
+		if len(cmdArgs) != 0 {
+			t.Errorf("cmdArgs = %v, want empty", cmdArgs)
 		}
 		if cli != c.TailscaleCLI {
 			t.Errorf("tailscale = %q, want default %q", cli, c.TailscaleCLI)
@@ -27,7 +30,7 @@ func TestParseArgs(t *testing.T) {
 	})
 
 	t.Run("command only", func(t *testing.T) {
-		cmd, _, _, _, err := parseArgs([]string{"status"})
+		cmd, _, _, _, _, err := parseArgs([]string{"status"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -37,7 +40,7 @@ func TestParseArgs(t *testing.T) {
 	})
 
 	t.Run("tailscale flag before command", func(t *testing.T) {
-		cmd, cli, _, _, err := parseArgs([]string{"--tailscale", "/tmp/tailscale", "status"})
+		cmd, _, cli, _, _, err := parseArgs([]string{"--tailscale", "/tmp/tailscale", "status"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -49,21 +52,27 @@ func TestParseArgs(t *testing.T) {
 		}
 	})
 
-	t.Run("tailscale flag after command", func(t *testing.T) {
-		cmd, cli, _, _, err := parseArgs([]string{"up", "--tailscale", "/tmp/tailscale"})
+	t.Run("command with args", func(t *testing.T) {
+		cmd, cmdArgs, _, _, _, err := parseArgs([]string{"set", "--exit-node", "mynode", "--accept-routes", "true"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if cmd != "up" {
-			t.Errorf("cmd = %q, want %q", cmd, "up")
+		if cmd != "set" {
+			t.Errorf("cmd = %q, want %q", cmd, "set")
 		}
-		if cli != "/tmp/tailscale" {
-			t.Errorf("tailscale = %q, want /tmp/tailscale", cli)
+		want := []string{"--exit-node", "mynode", "--accept-routes", "true"}
+		if len(cmdArgs) != len(want) {
+			t.Fatalf("cmdArgs = %v, want %v", cmdArgs, want)
+		}
+		for i := range want {
+			if cmdArgs[i] != want[i] {
+				t.Fatalf("cmdArgs = %v, want %v", cmdArgs, want)
+			}
 		}
 	})
 
 	t.Run("tailscale equals form", func(t *testing.T) {
-		_, cli, _, _, err := parseArgs([]string{"--tailscale=/tmp/tailscale", "down"})
+		_, _, cli, _, _, err := parseArgs([]string{"--tailscale=/tmp/tailscale", "down"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -73,7 +82,7 @@ func TestParseArgs(t *testing.T) {
 	})
 
 	t.Run("socket flag", func(t *testing.T) {
-		cmd, _, sock, _, err := parseArgs([]string{"--socket", "/tmp/s.sock", "status"})
+		cmd, _, _, sock, _, err := parseArgs([]string{"--socket", "/tmp/s.sock", "status"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -86,7 +95,7 @@ func TestParseArgs(t *testing.T) {
 	})
 
 	t.Run("socket equals form", func(t *testing.T) {
-		_, _, sock, _, err := parseArgs([]string{"--socket=/tmp/s.sock", "status"})
+		_, _, _, sock, _, err := parseArgs([]string{"--socket=/tmp/s.sock", "status"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -96,28 +105,34 @@ func TestParseArgs(t *testing.T) {
 	})
 
 	t.Run("--tailscale with no value", func(t *testing.T) {
-		_, _, _, _, err := parseArgs([]string{"--tailscale"})
+		_, _, _, _, _, err := parseArgs([]string{"--tailscale"})
 		if err == nil {
 			t.Fatal("expected error for --tailscale without a path")
 		}
 	})
 
 	t.Run("--socket with no value", func(t *testing.T) {
-		_, _, _, _, err := parseArgs([]string{"--socket"})
+		_, _, _, _, _, err := parseArgs([]string{"--socket"})
 		if err == nil {
 			t.Fatal("expected error for --socket without a path")
 		}
 	})
 
-	t.Run("extra positional arg", func(t *testing.T) {
-		_, _, _, _, err := parseArgs([]string{"status", "extra"})
-		if err == nil {
-			t.Fatal("expected error for unexpected positional argument")
+	t.Run("logout with keep-keys", func(t *testing.T) {
+		cmd, cmdArgs, _, _, _, err := parseArgs([]string{"logout", "--keep-keys"})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cmd != "logout" {
+			t.Errorf("cmd = %q, want logout", cmd)
+		}
+		if len(cmdArgs) != 1 || cmdArgs[0] != "--keep-keys" {
+			t.Errorf("cmdArgs = %v, want [--keep-keys]", cmdArgs)
 		}
 	})
 
 	t.Run("--purge flag", func(t *testing.T) {
-		cmd, _, _, purge, err := parseArgs([]string{"logout", "--purge"})
+		cmd, _, _, _, purge, err := parseArgs([]string{"--purge", "logout"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}

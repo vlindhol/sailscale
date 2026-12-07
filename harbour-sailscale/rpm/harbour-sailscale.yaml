@@ -1,0 +1,29 @@
+Name: harbour-sailscale
+Summary: Sailscale - Tailscale client for Sailfish OS
+Version: 0.1.0
+Release: 1
+License: BSD-3-Clause
+Group: Applications/Network
+URL: https://github.com/vlindhol/sailscale
+Sources:
+  - '%{name}-%{version}.tar.bz2'
+Description: |
+  Sailscale is a Tailscale client for Sailfish OS. This package provides the
+  standalone app with status display, peer list, login flow, and settings.
+Requires:
+  - sailfishsilica-qt5 >= 0.10.9
+  - sailscale >= 0.1.0
+PkgBR:
+  - pkgconfig(sailfishapp) >= 1.0.2
+  - pkgconfig(Qt5Core)
+  - pkgconfig(Qt5Qml)
+  - pkgconfig(Qt5Quick)
+  - pkgconfig(Qt5DBus)
+  - desktop-file-utils
+Configure: none
+Builder: qmake5
+Files:
+  - '%{_bindir}/harbour-sailscale'
+  - '%{_datadir}/applications/harbour-sailscale.desktop'
+  - '%{_datadir}/harbour-sailscale/qml'
+  - '%{_datadir}/icons/hicolor/*/apps/harbour-sailscale.png'
