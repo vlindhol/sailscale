@@ -133,7 +133,11 @@ pub struct PeerStatus {
     pub dns_name: String,
     #[serde(default)]
     pub host_name: String,
-    #[serde(default, rename = "TailscaleIPs")]
+    #[serde(
+        default,
+        rename = "TailscaleIPs",
+        deserialize_with = "deserialize_null_default"
+    )]
     pub tailscale_ips: Vec<String>,
     #[serde(default)]
     pub online: bool,
