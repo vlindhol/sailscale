@@ -233,7 +233,8 @@ impl Shim {
 
 /// Write a value as pretty-printed JSON.
 fn write_json<W: Write, T: serde::Serialize>(w: &mut W, v: &T) -> Result<(), String> {
-    serde_json::to_writer_pretty(w, v).map_err(|e| format!("failed to write JSON: {}", e))?;
+    serde_json::to_writer_pretty(&mut *w, v)
+        .map_err(|e| format!("failed to write JSON: {}", e))?;
     writeln!(w).map_err(|e| format!("failed to write newline: {}", e))?;
     Ok(())
 }
