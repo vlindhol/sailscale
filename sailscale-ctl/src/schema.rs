@@ -85,7 +85,7 @@ pub struct DaemonStatus {
     pub auth_url: String,
     #[serde(rename = "Self")]
     pub self_peer: Option<PeerStatus>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub peer: HashMap<String, PeerStatus>,
 }
 
@@ -216,6 +216,59 @@ mod tests {
         assert!(view.self_peer.is_some());
         assert_eq!(view.peers.len(), 1);
         assert_eq!(view.peers[0].name, "laptop.tail1234.ts.net.");
+    }
+
+    /// Test parsing real CLI output where many fields are null (from CI).
+    #[test]
+    fn test_daemon_status_with_nulls() {
+        // This is the actual JSON from `tailscale status --json` when not logged in
+        let json = r#"{
+            "Version": "1.104.7-tfb3b9b296-g0651cc45e",
+            "TUN": false,
+            "BackendState": "NeedsLogin",
+            "AuthURL": "",
+            "TailscaleIPs": null,
+            "Self": {
+                "ID": "",
+                "NodeID": 0,
+                "PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000000",
+                "HostName": "runnervm",
+                "DNSName": "",
+                "OS": "linux",
+                "UserID": 0,
+                "TailscaleIPs": null,
+                "Addrs": [],
+                "CurAddr": "",
+                "Relay": "",
+                "RxBytes": 0,
+                "TxBytes": 0,
+                "Online": false,
+                "ExitNode": false,
+                "Active": false,
+                "PeerAPIURL": null,
+                "InNetworkMap": false,
+                "InMagicSock": false,
+                "InEngine": false
+            },
+            "Health": ["Tailscale is stopped."],
+            "MagicDNSSuffix": "",
+            "CurrentTailnet": null,
+            "CertDomains": null,
+            "Peer": null,
+            "User": null,
+            "ClientVersion": null
+        }"#;
+
+        let status: DaemonStatus = serde_json::from_str(json).unwrap();
+        let view = status.to_view();
+
+        assert_eq!(view.state, "NeedsLogin");
+        assert_eq!(view.version, "1.104.7-tfb3b9b296-g0651cc45e");
+        assert!(!view.tun);
+        assert!(view.tailscale_ips.is_empty());
+        assert!(view.auth_url.is_none());
+        assert!(view.self_peer.is_some());
+        assert!(view.peers.is_empty());
     }
 
     #[test]
