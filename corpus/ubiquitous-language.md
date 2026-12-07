@@ -12,6 +12,7 @@ coin near-synonyms (for example, do not call Tailscale "the engine").
 | **Sailscale** | This project: a Tailscale client for Sailfish OS. |
 | **Tailscale** | The upstream product Sailscale wraps. Never reimplemented; always bundled. |
 | **`sailscale-ctl`** | The short-lived Go control binary. A backend-for-frontend over the CLI. |
+| **`harbour-sailscale`** | The standalone Silica app: status, peers, login, and settings UI. |
 | **`tailscaled`** | The resident Tailscale daemon that holds node state and drives the tunnel. |
 | **`tailscale` (CLI)** | The bundled Tailscale command-line client, renamed `sailscale-tailscale` on install. |
 | **`sailscale.so`** | The ConnMan VPN plugin shared library; supervisor + status relay for `tailscaled`. |
@@ -24,6 +25,7 @@ coin near-synonyms (for example, do not call Tailscale "the engine").
 |------|---------------|
 | **`tailscale/`** | Holds the pinned Tailscale version (`VERSION`) and the fetch script. |
 | **`sailscale-ctl/`** | The Go module for the control binary. |
+| **`harbour-sailscale/`** | The standalone Silica app (C++/QML). |
 | **`vpn-plugin/`** | The C plugin sources, status-parsing module, tests, and provider `.config`. |
 | **`rpm/`** | The build-ready RPM spec (`sailscale.spec`). |
 | **`packaging/`** | The ConnMan plugin `.conf` (non-root privilege model) shipped by the package. |
@@ -36,8 +38,10 @@ coin near-synonyms (for example, do not call Tailscale "the engine").
 |------|---------------|
 | **LocalAPI** | Tailscale's local control interface exposed by `tailscaled`; the CLI speaks it. `sailscale-ctl` does **not** — it delegates to the CLI. |
 | **tailnet** | A Tailscale network that a device joins. |
-| **command set** | The closed set of `sailscale-ctl` commands: `up`, `down`, `status`, `version`. |
+| **command set** | The closed set of `sailscale-ctl` commands: `up`, `down`, `login`, `logout`, `set`, `status`, `version`. |
 | **translation layer** | `internal/schema` — the single place that knows the CLI's `--json` shapes. |
+| **MagicDNS** | Tailscale's DNS feature for resolving device names; on by default in Sailscale. |
+| **exit node** | A peer that routes all traffic for this device; none by default, but last choice is remembered. |
 
 ## Rules
 

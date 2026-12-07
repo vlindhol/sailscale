@@ -1,9 +1,9 @@
 // Command sailscale-ctl is the short-lived Sailscale control binary.
 //
 // It is a thin shim over the bundled tailscale CLI: it execs the CLI's
-// *local* features (up, down, login, logout, status, version) that talk to
-// tailscaled over its LocalAPI, and translates their JSON output for a narrow
-// machine contract. It runs on demand and exits; it is not a service.
+// *local* features (up, down, login, logout, set, status, version) that talk
+// to tailscaled over its LocalAPI, and translates their JSON output for a
+// narrow machine contract. It runs on demand and exits; it is not a service.
 //
 // Boundary: sailscale-ctl owns no Tailscale logic and does not talk to the
 // LocalAPI itself — peer negotiation, DERP, WireGuard, routing, and DNS all
@@ -13,8 +13,9 @@
 //
 //	up       tailscale up
 //	down     tailscale down
-//	login    tailscale login (auth URL parsed and re-emitted as JSON)
-//	logout   tailscale logout (--purge removes local state/keys)
+//	login    tailscale login (interactive auth)
+//	logout   tailscale logout (--purge removes local state/keys, --keep-keys preserves them)
+//	set      tailscale set (--exit-node, --accept-routes, --accept-dns, --hostname)
 //	status   tailscale status --json (parsed and re-emitted)
 //	version  tailscale version --json (parsed and re-emitted)
 package main
@@ -28,13 +29,14 @@ import (
 const usage = `sailscale-ctl — drive a local tailscaled via the bundled tailscale CLI
 
 Usage:
-  sailscale-ctl [--tailscale PATH] [--socket PATH] <command>
+  sailscale-ctl [--tailscale PATH] [--socket PATH] <command> [args...]
 
 Commands (local features only):
   up       bring the tailnet online
   down     take the tailnet offline
-  login    initiate interactive login (prints auth URL as JSON)
-  logout   sign out of the tailnet (use --purge to wipe local state)
+  login    start interactive login (prints auth URL)
+  logout   sign out of the tailnet (--purge to wipe local state, --keep-keys to preserve keys)
+  set      change settings (--exit-node, --accept-routes, --accept-dns, --hostname)
   status   print self status, Tailscale IPs, and peers (JSON)
   version  print the bundled and client tailscale versions (JSON)
 
@@ -56,7 +58,7 @@ func main() {
 		os.Exit(0)
 	}
 
-	cmd, tailscalePath, socket, purge, err := parseArgs(args)
+	cmd, cmdArgs, tailscalePath, socket, purge, err := parseArgs(args)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sailscale-ctl: %v\n\n%s", err, usage)
 		os.Exit(2)
@@ -72,7 +74,9 @@ func main() {
 	case "login":
 		exitErr(shim.Login(ctx, os.Stdout))
 	case "logout":
-		exitErr(shim.Logout(ctx, purge))
+		exitErr(shim.Logout(ctx, cmdArgs, purge))
+	case "set":
+		exitErr(shim.Set(ctx, cmdArgs))
 	case "status":
 		exitErr(shim.Status(ctx, os.Stdout))
 	case "version":

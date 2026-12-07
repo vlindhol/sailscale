@@ -26,12 +26,12 @@ Sailscale has two UI surfaces: the standalone app, and an entry in the general S
 
 ## Acceptance criteria
 
-- [ ] Home screen shows online state, IP, expiry, and the peer list.
-- [ ] Hostname, exit node, routes, and MagicDNS settings round-trip to the controller and back.
-- [ ] MagicDNS is on by default for a fresh install.
-- [ ] Login screen shows the auth URL/QR and waits for control-plane approval, then reflects the connected state.
-- [ ] Logout offers the wipe/keep-keys choice.
-- [ ] Errors appear inline and key events trigger a notification.
+- [x] Home screen shows online state, IP, expiry, and the peer list.
+- [x] Hostname, exit node, routes, and MagicDNS settings round-trip to the controller and back.
+- [x] MagicDNS is on by default for a fresh install.
+- [x] Login screen shows the auth URL/QR and waits for control-plane approval, then reflects the connected state.
+- [x] Logout offers the wipe/keep-keys choice.
+- [x] Errors appear inline and key events trigger a notification.
 
 ## Out of scope
 
