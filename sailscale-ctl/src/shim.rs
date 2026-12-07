@@ -237,6 +237,8 @@ fn write_json<W: Write, T: serde::Serialize>(w: &mut W, v: &T) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn test_cli_args_no_socket() {
@@ -250,5 +252,89 @@ mod tests {
         let shim = Shim::new("/usr/bin/tailscale", Some("/tmp/s.sock"));
         let args = shim.cli_args(&["status", "--json"]);
         assert_eq!(args, vec!["--socket", "/tmp/s.sock", "status", "--json"]);
+    }
+
+    /// Integration test: create a mock CLI script, run the shim, verify output.
+    #[test]
+    fn test_shim_status_integration() {
+        let tmp = std::env::temp_dir().join("sailscale-shim-test");
+        fs::create_dir_all(&tmp).unwrap();
+
+        // Create a mock tailscale CLI that outputs fixture JSON
+        let mock_cli = tmp.join("mock-tailscale");
+        let status_json = r#"{"Version":"1.50.0","BackendState":"Running","TUN":true,"TailscaleIPs":["100.64.0.1"],"AuthURL":"","Self":{"DNSName":"myphone.tail1234.ts.net.","HostName":"myphone","TailscaleIPs":["100.64.0.1"],"Online":true},"Peer":{}}"#;
+
+        fs::write(
+            &mock_cli,
+            format!(
+                r#"#!/bin/sh
+case "$1" in
+    status) echo '{}';;
+    version) echo '{{"long":"1.50.0","short":"1.50.0","daemonLong":"1.50.0"}}';;
+    *) exit 1;;
+esac
+"#,
+                status_json
+            ),
+        )
+        .unwrap();
+
+        // Make it executable
+        let mut perms = fs::metadata(&mock_cli).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&mock_cli, perms).unwrap();
+
+        // Run the shim
+        let shim = Shim::new(mock_cli.to_str().unwrap(), None);
+        let mut output = Vec::new();
+        shim.status(&mut output).expect("status should succeed");
+
+        let output_str = String::from_utf8(output).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&output_str).unwrap();
+
+        // Verify the stable output format
+        assert_eq!(parsed["state"], "Running");
+        assert_eq!(parsed["version"], "1.50.0");
+        assert_eq!(parsed["tun"], true);
+        assert_eq!(parsed["tailscaleIPs"][0], "100.64.0.1");
+        // Check the renamed field
+        assert!(parsed["self"].is_object(), "self field should exist");
+        assert_eq!(parsed["self"]["name"], "myphone.tail1234.ts.net.");
+
+        // Clean up
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_shim_version_integration() {
+        let tmp = std::env::temp_dir().join("sailscale-shim-version-test");
+        fs::create_dir_all(&tmp).unwrap();
+
+        let mock_cli = tmp.join("mock-tailscale");
+        fs::write(
+            &mock_cli,
+            r#"#!/bin/sh
+echo '{"long":"1.50.0","short":"1.50.0","daemonLong":"1.50.0"}'
+"#,
+        )
+        .unwrap();
+
+        let mut perms = fs::metadata(&mock_cli).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&mock_cli, perms).unwrap();
+
+        let shim = Shim::new(mock_cli.to_str().unwrap(), None);
+        let mut output = Vec::new();
+        shim.version(&mut output, "1.50.0-bundled")
+            .expect("version should succeed");
+
+        let output_str = String::from_utf8(output).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&output_str).unwrap();
+
+        assert_eq!(parsed["tailscale"], "1.50.0-bundled");
+        assert_eq!(parsed["client"], "1.50.0");
+        assert_eq!(parsed["daemon"], "1.50.0");
+
+        let _ = fs::remove_dir_all(&tmp);
     }
 }

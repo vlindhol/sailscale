@@ -55,47 +55,6 @@ jobs:
         run: make test
         working-directory: vpn-plugin
 
-  prebuild:
-    name: Build portable inputs (sailscale-ctl + Tailscale)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-unknown-linux-musl
-
-      - name: Install cross-compilation deps
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y musl-tools
-
-      - name: Build sailscale-ctl (linux/aarch64, static)
-        run: |
-          version="$(cat ../tailscale/VERSION)"
-          SAILSCALE_TAILSCALE_VERSION="${version}" \
-            cargo build --release --target aarch64-unknown-linux-musl
-        working-directory: sailscale-ctl
-
-      - name: Fetch the bundled Tailscale binaries
-        run: sh tailscale/fetch.sh
-
-      - name: Stage binaries into dist/
-        run: |
-          mkdir -p dist
-          version="$(cat tailscale/VERSION)"
-          cp sailscale-ctl/target/aarch64-unknown-linux-musl/release/sailscale-ctl dist/
-          cp "build/tailscale/tailscale_${version}_arm64/tailscaled" dist/tailscaled
-          cp "build/tailscale/tailscale_${version}_arm64/tailscale" dist/tailscale
-
-      - name: Upload prebuilt inputs
-        uses: actions/upload-artifact@v4
-        with:
-          name: sailscale-dist
-          path: dist
-
   verify-tailscale-consistency:
     name: Tailscale version consistency
     runs-on: ubuntu-latest
@@ -123,8 +82,8 @@ jobs:
 
           echo "tailscale version is consistent."
 
-  fetch-tailscale:
-    name: Fetch and verify Tailscale bundle
+  schema-check:
+    name: Verify Rust can parse Tailscale CLI JSON
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -138,7 +97,7 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Fetch, verify, and extract tarball
+      - name: Fetch, verify, and extract Tailscale tarball
         run: |
           set -euo pipefail
           version="$(cat tailscale/VERSION)"
@@ -157,38 +116,74 @@ jobs:
           tar -xzf /tmp/tailscale.tgz -C /tmp/tailscale
           echo "tailscale_${version}_${arch}" > /tmp/tailscale/extracted.dir
 
-      - name: Verify the CLI's JSON schema still decodes
+      - name: Capture real CLI JSON output
         run: |
           set -euo pipefail
           dir="$(cat /tmp/tailscale/extracted.dir)"
           bin="/tmp/tailscale/${dir}/tailscale"
-          tmp="$(mktemp -d)"
+          mkdir -p /tmp/cli-output
 
           # `version --json` needs no daemon.
-          qemu-aarch64 "$bin" version --json > "$tmp/version.json"
+          qemu-aarch64 "$bin" version --json > /tmp/cli-output/version.json
+          echo "--- version.json ---"
+          cat /tmp/cli-output/version.json
 
           # Boot a throwaway tailscaled so `status --json` has a daemon to query.
           qemu-aarch64 /tmp/tailscale/"${dir}"/tailscaled \
-            --socket "$tmp/tailscaled.sock" \
-            --state "$tmp/tailscaled.state" \
+            --socket /tmp/tailscaled.sock \
+            --state /tmp/tailscaled.state \
             --tun=userspace-networking &
           daemon_pid=$!
           trap 'kill "$daemon_pid" 2>/dev/null || true' EXIT
           for _ in $(seq 1 150); do
-            [ -S "$tmp/tailscaled.sock" ] && break
+            [ -S /tmp/tailscaled.sock ] && break
             sleep 0.2
           done
-          qemu-aarch64 "$bin" --socket "$tmp/tailscaled.sock" status --json > "$tmp/status.json"
-
+          qemu-aarch64 "$bin" --socket /tmp/tailscaled.sock status --json > /tmp/cli-output/status.json
           echo "--- status.json ---"
-          cat "$tmp/status.json"
-          echo "--- version.json ---"
-          cat "$tmp/version.json"
+          cat /tmp/cli-output/status.json
 
-          # Verify the JSON can be parsed (basic sanity check)
-          cat "$tmp/status.json" | python3 -m json.tool > /dev/null
-          cat "$tmp/version.json" | python3 -m json.tool > /dev/null
-          echo "JSON schema verification passed"
+      - name: Verify Rust types can parse the CLI output
+        run: |
+          cd sailscale-ctl
+          # Add a test binary that parses the real CLI output
+          cat > src/bin/schema_check.rs << 'EOF'
+          //! Verify that the schema types can parse real tailscale CLI output.
+          use sailscale_ctl::schema::{CLIVersion, DaemonStatus};
+          use std::fs;
+
+          fn main() {
+              let version_json = fs::read_to_string("/tmp/cli-output/version.json")
+                  .expect("read version.json");
+              let _: CLIVersion = serde_json::from_str(&version_json)
+                  .expect("parse version.json with CLIVersion");
+              println!("✓ version.json parses correctly");
+
+              let status_json = fs::read_to_string("/tmp/cli-output/status.json")
+                  .expect("read status.json");
+              let status: DaemonStatus = serde_json::from_str(&status_json)
+                  .expect("parse status.json with DaemonStatus");
+              println!("✓ status.json parses correctly");
+
+              // Verify to_view() works
+              let view = status.to_view();
+              println!("✓ to_view() produces: state={}, version={}", view.state, view.version);
+
+              println!("Schema check passed!");
+          }
+          EOF
+
+          # Make schema module public for the test binary
+          if ! grep -q "pub mod schema" src/lib.rs 2>/dev/null; then
+            echo "pub mod schema;" > src/lib.rs
+          fi
+
+          version="$(cat ../tailscale/VERSION)"
+          SAILSCALE_TAILSCALE_VERSION="${version}" cargo run --bin schema_check
+
+          # Clean up
+          rm src/bin/schema_check.rs
+          rm -f src/lib.rs
 
   shellcheck:
     name: Shellcheck
@@ -206,17 +201,10 @@ jobs:
   build-rpm:
     name: Build Sailfish RPM (aarch64)
     runs-on: ubuntu-latest
-    needs: prebuild
     continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
-      - name: Download prebuilt inputs (sailscale-ctl + Tailscale)
-        uses: actions/download-artifact@v4
-        with:
-          name: sailscale-dist
-          path: dist
 
       - name: Build RPM with the Sailfish SDK
         uses: coderus/github-sfos-build@sfos5

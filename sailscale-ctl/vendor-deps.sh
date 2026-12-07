@@ -8,8 +8,8 @@
 #   ./vendor-deps.sh
 #
 # This creates:
-#   - sailscale-ctl-rs/vendor/        (vendored crates)
-#   - sailscale-ctl-rs/.cargo/config.toml  (tells cargo to use vendor/)
+#   - sailscale-ctl/vendor/        (vendored crates)
+#   - sailscale-ctl/.cargo/config.toml  (tells cargo to use vendor/)
 
 set -euo pipefail
 

@@ -20,7 +20,7 @@ pub struct StatusView {
     pub tailscale_ips: Vec<String>,
     #[serde(rename = "authURL", skip_serializing_if = "Option::is_none")]
     pub auth_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "self", skip_serializing_if = "Option::is_none")]
     pub self_peer: Option<PeerView>,
     pub peers: Vec<PeerView>,
 }
