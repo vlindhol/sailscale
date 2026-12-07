@@ -135,7 +135,7 @@ impl Shim {
             };
 
             // Ignore errors: the file may not exist yet.
-            let _ = fs::remove_file(&state_path);
+            let _ = fs::remove_file(state_path);
         }
 
         Ok(())
