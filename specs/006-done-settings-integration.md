@@ -21,10 +21,10 @@ Sailfish OS allows third-party integration into the Settings app via plugins suc
 
 ## Acceptance criteria
 
-- [ ] A Sailscale entry appears in the Settings app.
-- [ ] Status shown in Settings matches the standalone app and the connectivity UI.
-- [ ] Connect/Disconnect works from Settings.
-- [ ] The "open app" deep-link launches the standalone app.
+- [x] A Sailscale entry appears in the Settings app.
+- [x] Status shown in Settings matches the standalone app and the connectivity UI.
+- [x] Connect/Disconnect works from Settings.
+- [x] The "open app" deep-link launches the standalone app.
 
 ## Out of scope
 

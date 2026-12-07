@@ -20,7 +20,7 @@ Reading the `done` specs in order yields the project's decision history. If two 
 | 003 | ConnMan VPN plugin (supervisor + status relay) | `done` |
 | 004 | Authentication flow (interactive login) | `wip` |
 | 005 | Standalone app UI (status, peers, settings) | `wip` |
-| 006 | Settings-app integration | `wip` |
+| 006 | Settings-app integration | `done` |
 
 ## Not in specs/
 

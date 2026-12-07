@@ -11,6 +11,10 @@ Sailscale is distributed as an RPM for Sailfish OS 5.x (aarch64).
   (downloaded + checksum-verified). Those land in `dist/` before the spec runs.
 - `packaging/sailscale.conf` — the ConnMan VPN plugin configuration, installed
   to `/etc/connman/vpn-plugin/sailscale.conf`.
+- `settings-plugin/sailscale.json` — the jolla-settings entry descriptor,
+  installed to `/usr/share/jolla-settings/entries/sailscale.json`.
+- `settings-plugin/SailscaleSettings.qml` — the Settings-app page, installed to
+  `/usr/share/jolla-settings/pages/sailscale/SailscaleSettings.qml`.
 - `vpn-plugin/sailscale.config` — the provider provisioning file. It is **not
   packaged yet**: its correct installed location on Sailfish (multiuser/sailjail
   provisioning) is still to be determined, and the plugin works without it

@@ -1,0 +1,14 @@
+{
+    "entries": [
+        {
+            "path": "system_settings/connectivity/sailscale",
+            "title": "Sailscale",
+            "type": "page",
+            "icon": "image://theme/icon-m-vpn",
+            "order": 450,
+            "params": {
+                "source": "/usr/share/jolla-settings/pages/sailscale/SailscaleSettings.qml"
+            }
+        }
+    ]
+}

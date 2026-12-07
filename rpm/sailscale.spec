@@ -62,6 +62,13 @@ install -D -m 0755 sailscale.so %{buildroot}%{_libdir}/connman/plugins-vpn/sails
 install -D -m 0644 packaging/sailscale.conf \
     %{buildroot}%{_sysconfdir}/connman/vpn-plugin/sailscale.conf
 
+# Settings-app integration (jolla-settings entry + QML page)
+install -D -m 0644 settings-plugin/sailscale.json \
+    %{buildroot}%{_datadir}/jolla-settings/entries/sailscale.json
+install -d %{buildroot}%{_datadir}/jolla-settings/pages/sailscale
+install -D -m 0644 settings-plugin/SailscaleSettings.qml \
+    %{buildroot}%{_datadir}/jolla-settings/pages/sailscale/SailscaleSettings.qml
+
 %check
 make -C vpn-plugin test
 
@@ -74,3 +81,6 @@ make -C vpn-plugin test
 %{_libexecdir}/sailscale/tailscaled
 %{_libdir}/connman/plugins-vpn/sailscale.so
 %config(noreplace) %{_sysconfdir}/connman/vpn-plugin/sailscale.conf
+%{_datadir}/jolla-settings/entries/sailscale.json
+%dir %{_datadir}/jolla-settings/pages/sailscale
+%{_datadir}/jolla-settings/pages/sailscale/SailscaleSettings.qml
