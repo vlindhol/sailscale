@@ -1,0 +1,344 @@
+//! Shim that execs the bundled tailscale CLI and translates its output.
+
+use std::fs;
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+use crate::schema::{CLIVersion, DaemonStatus, LoginView, UpJsonBlock, VersionView};
+
+/// Shim execs the bundled tailscale CLI's local features and re-emits a narrow,
+/// stable JSON contract. It owns no Tailscale logic; everything is delegated.
+pub struct Shim {
+    /// Path to the bundled CLI to exec.
+    tailscale_path: String,
+    /// Optional tailscaled control socket to target.
+    socket: Option<String>,
+}
+
+impl Shim {
+    /// Create a new shim with the given CLI path and optional socket.
+    pub fn new(tailscale_path: &str, socket: Option<&str>) -> Self {
+        Self {
+            tailscale_path: tailscale_path.to_string(),
+            socket: socket.map(|s| s.to_string()),
+        }
+    }
+
+    /// Build the CLI argument list, prefixing --socket when one was requested.
+    fn cli_args(&self, args: &[&str]) -> Vec<String> {
+        let mut out = Vec::with_capacity(args.len() + 2);
+        if let Some(ref sock) = self.socket {
+            out.push("--socket".to_string());
+            out.push(sock.clone());
+        }
+        for arg in args {
+            out.push(arg.to_string());
+        }
+        out
+    }
+
+    /// Bring the tailnet online by exec'ing `tailscale up`.
+    pub fn up(&self) -> Result<(), String> {
+        self.run(&["up"])
+    }
+
+    /// Take the tailnet offline by exec'ing `tailscale down`.
+    pub fn down(&self) -> Result<(), String> {
+        self.run(&["down"])
+    }
+
+    /// Initiate interactive login by exec'ing `tailscale up --json`.
+    ///
+    /// We use `up` instead of `login` because `up --json` provides structured
+    /// output with the auth URL, while `login` only prints to stderr.
+    pub fn login<W: Write>(&self, w: &mut W) -> Result<(), String> {
+        let args = self.cli_args(&["up", "--json", "--timeout=5s"]);
+
+        let output = Command::new(&self.tailscale_path)
+            .args(&args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+            .map_err(|e| format!("failed to exec tailscale: {}", e))?;
+
+        // We expect it to timeout while waiting for browser auth.
+        // The first JSON block with AuthURL is emitted immediately.
+        let stdout = String::from_utf8_lossy(&output.stdout);
+
+        if stdout.is_empty() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let msg = stderr.trim();
+            if !msg.is_empty() {
+                return Err(format!("tailscale up: {}", msg));
+            }
+            return Err("tailscale up: no output".to_string());
+        }
+
+        // Parse JSON blocks looking for AuthURL
+        let mut auth_url = String::new();
+        for line in stdout.lines() {
+            // Each line might be a complete JSON object
+            if let Ok(block) = serde_json::from_str::<UpJsonBlock>(line) {
+                if !block.error.is_empty() {
+                    return Err(format!("tailscale up: {}", block.error));
+                }
+                if !block.auth_url.is_empty() {
+                    auth_url = block.auth_url;
+                    break;
+                }
+                // If already running, no auth needed
+                if block.backend_state == "Running" {
+                    break;
+                }
+            }
+        }
+
+        // Also try parsing the whole output as a single JSON object
+        if auth_url.is_empty() {
+            if let Ok(block) = serde_json::from_str::<UpJsonBlock>(&stdout) {
+                if !block.error.is_empty() {
+                    return Err(format!("tailscale up: {}", block.error));
+                }
+                auth_url = block.auth_url;
+            }
+        }
+
+        write_json(w, &LoginView { auth_url })
+    }
+
+    /// Sign out of the tailnet by exec'ing `tailscale logout`.
+    ///
+    /// If purge is true, local state files are removed after logout.
+    /// If args contains --keep-keys, it passes --keep-keys to logout.
+    pub fn logout(&self, args: &[String], purge: bool) -> Result<(), String> {
+        let mut cli_args = vec!["logout"];
+        for arg in args {
+            if arg == "--keep-keys" {
+                cli_args.push("--keep-keys");
+            }
+        }
+
+        self.run(&cli_args)?;
+
+        if purge {
+            // Remove tailscaled's state file so re-auth gets a fresh node identity.
+            let state_path = if let Some(ref sock) = self.socket {
+                // If a custom socket was provided, the state file is likely
+                // in the same directory. This is a best-effort heuristic.
+                if let Some(dir) = sock.strip_suffix("/tailscaled.sock") {
+                    format!("{}/tailscaled.state", dir)
+                } else {
+                    "/home/nemo/.local/share/sailscale/tailscaled.state".to_string()
+                }
+            } else {
+                "/home/nemo/.local/share/sailscale/tailscaled.state".to_string()
+            };
+
+            // Ignore errors: the file may not exist yet.
+            let _ = fs::remove_file(state_path);
+        }
+
+        Ok(())
+    }
+
+    /// Change tailscale settings by exec'ing `tailscale set` with the given args.
+    pub fn set(&self, args: &[String]) -> Result<(), String> {
+        let mut cli_args = vec!["set"];
+        for arg in args {
+            cli_args.push(arg);
+        }
+        self.run(&cli_args)
+    }
+
+    /// Exec `tailscale status --json`, parse, and re-emit the narrow stable view.
+    pub fn status<W: Write>(&self, w: &mut W) -> Result<(), String> {
+        let output = self.output(&["status", "--json"])?;
+
+        let status: DaemonStatus = serde_json::from_str(&output)
+            .map_err(|e| format!("parsing `tailscale status --json`: {}", e))?;
+
+        write_json(w, &status.to_view())
+    }
+
+    /// Exec `tailscale version --json` and re-emit a narrow view.
+    pub fn version<W: Write>(&self, w: &mut W, bundled_version: &str) -> Result<(), String> {
+        let output = self.output(&["version", "--json"])?;
+
+        let v: CLIVersion = serde_json::from_str(&output)
+            .map_err(|e| format!("parsing `tailscale version --json`: {}", e))?;
+
+        let view = VersionView {
+            tailscale: bundled_version.to_string(),
+            client: Some(v.long),
+            daemon: v.daemon_long,
+        };
+
+        write_json(w, &view)
+    }
+
+    /// Run the CLI with the given args, streaming stdout/stderr to our own.
+    fn run(&self, args: &[&str]) -> Result<(), String> {
+        let cli_args = self.cli_args(args);
+
+        let status = Command::new(&self.tailscale_path)
+            .args(&cli_args)
+            .stdin(Stdio::inherit())
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
+            .status()
+            .map_err(|e| format!("failed to exec tailscale: {}", e))?;
+
+        if !status.success() {
+            return Err(format!(
+                "tailscale {}: exit code {}",
+                args.first().unwrap_or(&""),
+                status.code().unwrap_or(-1)
+            ));
+        }
+
+        Ok(())
+    }
+
+    /// Run the CLI and capture its stdout for parsing.
+    fn output(&self, args: &[&str]) -> Result<String, String> {
+        let cli_args = self.cli_args(args);
+
+        let output = Command::new(&self.tailscale_path)
+            .args(&cli_args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+            .map_err(|e| format!("failed to exec tailscale: {}", e))?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let msg = stderr.trim();
+            if !msg.is_empty() {
+                return Err(format!(
+                    "tailscale {}: {}",
+                    args.first().unwrap_or(&""),
+                    msg
+                ));
+            }
+            return Err(format!(
+                "tailscale {}: exit code {}",
+                args.first().unwrap_or(&""),
+                output.status.code().unwrap_or(-1)
+            ));
+        }
+
+        Ok(String::from_utf8_lossy(&output.stdout).to_string())
+    }
+}
+
+/// Write a value as pretty-printed JSON.
+fn write_json<W: Write, T: serde::Serialize>(w: &mut W, v: &T) -> Result<(), String> {
+    serde_json::to_writer_pretty(&mut *w, v).map_err(|e| format!("failed to write JSON: {}", e))?;
+    writeln!(w).map_err(|e| format!("failed to write newline: {}", e))?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn test_cli_args_no_socket() {
+        let shim = Shim::new("/usr/bin/tailscale", None);
+        let args = shim.cli_args(&["status", "--json"]);
+        assert_eq!(args, vec!["status", "--json"]);
+    }
+
+    #[test]
+    fn test_cli_args_with_socket() {
+        let shim = Shim::new("/usr/bin/tailscale", Some("/tmp/s.sock"));
+        let args = shim.cli_args(&["status", "--json"]);
+        assert_eq!(args, vec!["--socket", "/tmp/s.sock", "status", "--json"]);
+    }
+
+    /// Integration test: create a mock CLI script, run the shim, verify output.
+    #[test]
+    fn test_shim_status_integration() {
+        let tmp = std::env::temp_dir().join("sailscale-shim-test");
+        fs::create_dir_all(&tmp).unwrap();
+
+        // Create a mock tailscale CLI that outputs fixture JSON
+        let mock_cli = tmp.join("mock-tailscale");
+        let status_json = r#"{"Version":"1.50.0","BackendState":"Running","TUN":true,"TailscaleIPs":["100.64.0.1"],"AuthURL":"","Self":{"DNSName":"myphone.tail1234.ts.net.","HostName":"myphone","TailscaleIPs":["100.64.0.1"],"Online":true},"Peer":{}}"#;
+
+        fs::write(
+            &mock_cli,
+            format!(
+                r#"#!/bin/sh
+case "$1" in
+    status) echo '{}';;
+    version) echo '{{"long":"1.50.0","short":"1.50.0","daemonLong":"1.50.0"}}';;
+    *) exit 1;;
+esac
+"#,
+                status_json
+            ),
+        )
+        .unwrap();
+
+        // Make it executable
+        let mut perms = fs::metadata(&mock_cli).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&mock_cli, perms).unwrap();
+
+        // Run the shim
+        let shim = Shim::new(mock_cli.to_str().unwrap(), None);
+        let mut output = Vec::new();
+        shim.status(&mut output).expect("status should succeed");
+
+        let output_str = String::from_utf8(output).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&output_str).unwrap();
+
+        // Verify the stable output format
+        assert_eq!(parsed["state"], "Running");
+        assert_eq!(parsed["version"], "1.50.0");
+        assert_eq!(parsed["tun"], true);
+        assert_eq!(parsed["tailscaleIPs"][0], "100.64.0.1");
+        // Check the renamed field
+        assert!(parsed["self"].is_object(), "self field should exist");
+        assert_eq!(parsed["self"]["name"], "myphone.tail1234.ts.net.");
+
+        // Clean up
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_shim_version_integration() {
+        let tmp = std::env::temp_dir().join("sailscale-shim-version-test");
+        fs::create_dir_all(&tmp).unwrap();
+
+        let mock_cli = tmp.join("mock-tailscale");
+        fs::write(
+            &mock_cli,
+            r#"#!/bin/sh
+echo '{"long":"1.50.0","short":"1.50.0","daemonLong":"1.50.0"}'
+"#,
+        )
+        .unwrap();
+
+        let mut perms = fs::metadata(&mock_cli).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&mock_cli, perms).unwrap();
+
+        let shim = Shim::new(mock_cli.to_str().unwrap(), None);
+        let mut output = Vec::new();
+        shim.version(&mut output, "1.50.0-bundled")
+            .expect("version should succeed");
+
+        let output_str = String::from_utf8(output).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&output_str).unwrap();
+
+        assert_eq!(parsed["tailscale"], "1.50.0-bundled");
+        assert_eq!(parsed["client"], "1.50.0");
+        assert_eq!(parsed["daemon"], "1.50.0");
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+}

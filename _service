@@ -1,0 +1,8 @@
+<services>
+  <service name="tar_git">
+    <param name="url">https://github.com/vlindhol/sailscale</param>
+    <param name="branch">main</param>
+    <!-- For chum submissions, pin to a specific tag or commit hash -->
+    <param name="revision"></param>
+  </service>
+</services>

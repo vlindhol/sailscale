@@ -31,7 +31,6 @@ coin near-synonyms (for example, do not call Tailscale "the engine").
 | **`packaging/`** | The ConnMan plugin `.conf` (non-root privilege model) shipped by the package. |
 | **`corpus/`** | Descriptions of the current state of the code (where this file lives). |
 | **`settings-plugin/`** | jolla-settings entry JSON + QML page for the Settings integration |
-| **`specs/`** | Forward-looking work documents (not referenced by the corpus). |
 
 ## Runtime concepts
 
