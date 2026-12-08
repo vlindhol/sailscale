@@ -111,6 +111,7 @@ TS_VERSION="$(cat tailscale/VERSION)"
 # Control binary (Rust)
 install -D -m 0755 sailscale-ctl/target/release/sailscale-ctl \
     %{buildroot}%{_bindir}/sailscale-ctl
+%{__strip} %{buildroot}%{_bindir}/sailscale-ctl
 
 # Bundled Tailscale binaries
 TS_DIR="build/tailscale/tailscale_${TS_VERSION}_%{ts_arch}"
@@ -118,10 +119,13 @@ install -D -m 0755 ${TS_DIR}/tailscaled \
     %{buildroot}%{_libexecdir}/sailscale/tailscaled
 install -D -m 0755 ${TS_DIR}/tailscale \
     %{buildroot}%{_bindir}/sailscale-tailscale
+# Note: Tailscale binaries are pre-built static Go binaries, stripping
+# them may break them so we leave them as-is.
 
 # ConnMan VPN plugin
 install -D -m 0755 sailscale.so \
     %{buildroot}%{_libdir}/connman/plugins-vpn/sailscale.so
+%{__strip} %{buildroot}%{_libdir}/connman/plugins-vpn/sailscale.so
 
 # Plugin privilege config
 install -D -m 0644 packaging/sailscale.conf \
@@ -146,3 +150,10 @@ install -D -m 0644 settings-plugin/SailscaleSettings.qml \
 %{_datadir}/jolla-settings/entries/sailscale.json
 %dir %{_datadir}/jolla-settings/pages/sailscale
 %{_datadir}/jolla-settings/pages/sailscale/SailscaleSettings.qml
+
+%changelog
+* Tue Dec 08 2026 Ville Lindholm <ville@lindholm.dev> - 0.1.0-1
+- Initial release
+- ConnMan VPN plugin for tailscaled supervision
+- sailscale-ctl Rust binary for stable CLI interface
+- Bundled Tailscale 1.104.7 binaries

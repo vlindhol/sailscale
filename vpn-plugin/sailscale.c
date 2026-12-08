@@ -277,6 +277,8 @@ static int sailscale_connect(struct vpn_provider *provider,
     struct sailscale_data *data;
     int err;
 
+    (void)if_name;  /* unused - tailscaled manages its own tun device */
+
     data = g_try_new0(struct sailscale_data, 1);
     if (!data)
         return -ENOMEM;
