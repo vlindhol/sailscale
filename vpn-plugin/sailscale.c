@@ -75,7 +75,7 @@
  * plugin passes these to tailscaled via connman_task arguments so connman's
  * spawned process and the poller agree on where the control socket lives.
  */
-#define SAILSCALE_STATE_DIR "/home/nemo/.local/share/sailscale"
+#define SAILSCALE_STATE_DIR "/home/defaultuser/.local/share/sailscale"
 #define SAILSCALE_SOCKET SAILSCALE_STATE_DIR "/tailscaled.sock"
 #define SAILSCALE_STATE_FILE SAILSCALE_STATE_DIR "/tailscaled.state"
 

@@ -17,7 +17,7 @@ Page {
 
     function refreshStatus() {
         statusProcess.start("/usr/bin/sailscale-ctl", [
-            "--socket", "/home/nemo/.local/share/sailscale/tailscaled.sock",
+            "--socket", "/home/defaultuser/.local/share/sailscale/tailscaled.sock",
             "status"
         ])
     }

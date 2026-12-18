@@ -128,10 +128,10 @@ impl Shim {
                 if let Some(dir) = sock.strip_suffix("/tailscaled.sock") {
                     format!("{}/tailscaled.state", dir)
                 } else {
-                    "/home/nemo/.local/share/sailscale/tailscaled.state".to_string()
+                    "/home/defaultuser/.local/share/sailscale/tailscaled.state".to_string()
                 }
             } else {
-                "/home/nemo/.local/share/sailscale/tailscaled.state".to_string()
+                "/home/defaultuser/.local/share/sailscale/tailscaled.state".to_string()
             };
 
             // Ignore errors: the file may not exist yet.

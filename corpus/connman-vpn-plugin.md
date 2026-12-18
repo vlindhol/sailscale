@@ -9,7 +9,7 @@ VPN provider in the Sailfish OS networking stack. It is loaded into `connman-vpn
 - A **supervisor + status relay** between connman-vpnd (network lifecycle) and the
   bundled `tailscaled`. It does **not** own the tunnel device.
 - On `connect()` it spawns `tailscaled` (via `connman_task`) pointed at the state
-  and socket paths under `/home/nemo/.local/share/sailscale/`.
+  and socket paths under `/home/defaultuser/.local/share/sailscale/`.
 - On `disconnect()` it stops `tailscaled`.
 - It polls `sailscale-ctl --socket ... status` and mirrors `tailscaled`'s
   self-reported state into connman-vpnd's vocabulary (address, `ready`/`failure`),

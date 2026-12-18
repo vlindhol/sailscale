@@ -38,7 +38,7 @@ flowchart LR
 - `sailscale-ctl` performs on-demand control (up/down/login/logout/set/status/version)
   by exec'ing the bundled `tailscale` CLI's local features; it does not speak the
   LocalAPI itself and is not a service. The control socket location is pinned to
-  `/home/nemo/.local/share/sailscale/tailscaled.sock` by both the plugin and
+  `/home/defaultuser/.local/share/sailscale/tailscaled.sock` by both the plugin and
   `tailscaled`'s own invocation, so the two agree; `sailscale-ctl --socket`
   targets it.
 - Tailscale is bundled in the Sailscale RPM; `rpm/sailscale.spec` records where
