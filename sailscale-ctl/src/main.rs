@@ -36,7 +36,8 @@ Flags:
   --tailscale PATH   path to the bundled tailscale CLI
                      (default: /usr/bin/sailscale-tailscale)
   --socket PATH      tailscaled control socket to target
-                     (default: tailscaled's own default)
+                     (default: tailscaled.sock in the state directory
+                     under UID 100000's home)
   --purge            with logout: remove local state/keys (default: false)
   -h, --help         show this help
 "#;
@@ -65,7 +66,10 @@ fn main() -> ExitCode {
         }
     };
 
-    let shim = Shim::new(&parsed.tailscale_path, parsed.socket.as_deref());
+    let socket = parsed
+        .socket
+        .or_else(|| shim::owner_state_dir().map(|d| format!("{}/tailscaled.sock", d)));
+    let shim = Shim::new(&parsed.tailscale_path, socket.as_deref());
     let mut stdout = io::stdout().lock();
 
     let result = match parsed.command.as_deref() {

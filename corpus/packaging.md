@@ -42,7 +42,7 @@ compiled by the SDK job.
 ## Business rules
 
 - The plugin `.conf` declares that the helper binary runs as the unprivileged
-  `defaultuser` user with the `vpn` group and the `inet`/`net_admin` supplementary
+  device owner (UID 100000; `nemo` or `defaultuser` depending on the device) with the `vpn` group and the `inet`/`net_admin` supplementary
   groups, so installing and connecting requires no root step.
 - The provisioned provider's `Type` is `sailscale`, matching the name the plugin
   registers with `connman-vpnd`; connman-vpnd matches the two by exact string

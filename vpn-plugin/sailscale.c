@@ -32,6 +32,7 @@
 #endif
 
 #include <errno.h>
+#include <pwd.h>
 #include <string.h>
 #include <sys/socket.h>
 
@@ -71,13 +72,15 @@
 #define SAILSCALE_TAILSCALED "/usr/libexec/sailscale/tailscaled"
 
 /*
- * Runtime state lives under the unprivileged user's home (see spec 001). The
- * plugin passes these to tailscaled via connman_task arguments so connman's
- * spawned process and the poller agree on where the control socket lives.
+ * Runtime state lives under the device owner's home (see spec 001). The owner
+ * is looked up by UID because its name differs between devices (nemo on
+ * upgraded devices, defaultuser on newer ones). The plugin passes these paths
+ * to tailscaled so connman's spawned process and the poller agree on where the
+ * control socket lives. sailscale-ctl does the same lookup.
  */
-#define SAILSCALE_STATE_DIR "/home/defaultuser/.local/share/sailscale"
-#define SAILSCALE_SOCKET SAILSCALE_STATE_DIR "/tailscaled.sock"
-#define SAILSCALE_STATE_FILE SAILSCALE_STATE_DIR "/tailscaled.state"
+#define SAILSCALE_OWNER_UID 100000
+static gchar *sailscale_socket;
+static gchar *sailscale_state_file;
 
 /* Poll interval for reading tailscaled's self-reported state. */
 #define SAILSCALE_POLL_INTERVAL_MS 1000
@@ -147,7 +150,7 @@ static gchar *sailscale_status_json(void)
     gchar *argv[] = {
         (gchar *)SAILSCALE_CTL,
         (gchar *)"--socket",
-        (gchar *)SAILSCALE_SOCKET,
+        sailscale_socket,
         (gchar *)"status",
         NULL,
     };
@@ -297,8 +300,8 @@ static int sailscale_connect(struct vpn_provider *provider,
      * hand-off device (if_name is ignored). We only spawn the resident
      * daemon and point it at the unprivileged user's state/socket paths.
      */
-    connman_task_add_argument(task, "--state", SAILSCALE_STATE_FILE);
-    connman_task_add_argument(task, "--socket", SAILSCALE_SOCKET);
+    connman_task_add_argument(task, "--state", sailscale_state_file);
+    connman_task_add_argument(task, "--socket", sailscale_socket);
     /*
      * Kernel networking is tailscaled's default (auto-detects tun); we pass no
      * --tun, so it creates its own tun interface and route table. A device
@@ -349,12 +352,26 @@ static const struct vpn_driver vpn_driver = {
 
 static int sailscale_init(void)
 {
+    struct passwd *owner = getpwuid(SAILSCALE_OWNER_UID);
+
+    if (!owner) {
+        connman_error("sailscale: no user with UID %d", SAILSCALE_OWNER_UID);
+        return -ENOENT;
+    }
+
+    sailscale_socket = g_strdup_printf("%s/.local/share/sailscale/tailscaled.sock",
+                                       owner->pw_dir);
+    sailscale_state_file = g_strdup_printf("%s/.local/share/sailscale/tailscaled.state",
+                                           owner->pw_dir);
+
     return vpn_register("sailscale", &vpn_driver, SAILSCALE_TAILSCALED);
 }
 
 static void sailscale_exit(void)
 {
     vpn_unregister("sailscale");
+    g_free(sailscale_socket);
+    g_free(sailscale_state_file);
 }
 
 CONNMAN_PLUGIN_DEFINE(sailscale, "Sailscale VPN plugin", VERSION,

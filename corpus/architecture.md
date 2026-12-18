@@ -38,8 +38,9 @@ flowchart LR
 - `sailscale-ctl` performs on-demand control (up/down/login/logout/set/status/version)
   by exec'ing the bundled `tailscale` CLI's local features; it does not speak the
   LocalAPI itself and is not a service. The control socket location is pinned to
-  `/home/defaultuser/.local/share/sailscale/tailscaled.sock` by both the plugin and
-  `tailscaled`'s own invocation, so the two agree; `sailscale-ctl --socket`
-  targets it.
+  `<owner home>/.local/share/sailscale/tailscaled.sock`, where the owner is the
+  user with UID 100000 (its name differs between devices). The plugin and
+  `sailscale-ctl` both look the owner up, so they agree on the path; `sailscale-ctl`
+  uses it unless `--socket` is given.
 - Tailscale is bundled in the Sailscale RPM; `rpm/sailscale.spec` records where
   its binaries and the plugin files are installed.

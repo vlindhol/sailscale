@@ -6,6 +6,23 @@ use std::process::{Command, Stdio};
 
 use crate::schema::{CLIVersion, DaemonStatus, LoginView, UpJsonBlock, VersionView};
 
+/// UID of the device owner on Sailfish OS. Its name varies (nemo, defaultuser).
+const OWNER_UID: &str = "100000";
+
+/// Sailscale's state directory under the device owner's home, read from
+/// /etc/passwd. The VPN plugin does the same lookup, so both agree on the path.
+pub fn owner_state_dir() -> Option<String> {
+    owner_state_dir_from(&fs::read_to_string("/etc/passwd").ok()?)
+}
+
+fn owner_state_dir_from(passwd: &str) -> Option<String> {
+    passwd
+        .lines()
+        .map(|l| l.split(':').collect::<Vec<_>>())
+        .find(|f| f.len() >= 6 && f[2] == OWNER_UID)
+        .map(|f| format!("{}/.local/share/sailscale", f[5]))
+}
+
 /// Shim execs the bundled tailscale CLI's local features and re-emits a narrow,
 /// stable JSON contract. It owns no Tailscale logic; everything is delegated.
 pub struct Shim {
@@ -122,20 +139,15 @@ impl Shim {
 
         if purge {
             // Remove tailscaled's state file so re-auth gets a fresh node identity.
-            let state_path = if let Some(ref sock) = self.socket {
-                // If a custom socket was provided, the state file is likely
-                // in the same directory. This is a best-effort heuristic.
-                if let Some(dir) = sock.strip_suffix("/tailscaled.sock") {
-                    format!("{}/tailscaled.state", dir)
-                } else {
-                    "/home/defaultuser/.local/share/sailscale/tailscaled.state".to_string()
-                }
-            } else {
-                "/home/defaultuser/.local/share/sailscale/tailscaled.state".to_string()
-            };
-
-            // Ignore errors: the file may not exist yet.
-            let _ = fs::remove_file(state_path);
+            // The state file sits next to the socket (see the VPN plugin).
+            if let Some(dir) = self
+                .socket
+                .as_deref()
+                .and_then(|s| s.strip_suffix("/tailscaled.sock"))
+            {
+                // Ignore errors: the file may not exist yet.
+                let _ = fs::remove_file(format!("{}/tailscaled.state", dir));
+            }
         }
 
         Ok(())
@@ -243,6 +255,16 @@ mod tests {
     use super::*;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn test_owner_state_dir_from() {
+        let passwd = "root:x:0:0::/root:/bin/sh\nnemo:x:100000:100000::/home/nemo:/bin/bash\n";
+        assert_eq!(
+            owner_state_dir_from(passwd).as_deref(),
+            Some("/home/nemo/.local/share/sailscale")
+        );
+        assert_eq!(owner_state_dir_from("root:x:0:0::/root:/bin/sh\n"), None);
+    }
 
     #[test]
     fn test_cli_args_no_socket() {
