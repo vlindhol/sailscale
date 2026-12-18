@@ -199,6 +199,8 @@ jobs:
   build-rpm:
     name: Build Sailfish RPM (aarch64)
     runs-on: ubuntu-latest
+    # A good build takes ~3 min; the SDK container sometimes hangs until GitHub's 6 h limit.
+    timeout-minutes: 10
     continue-on-error: true
     steps:
       - name: Checkout
