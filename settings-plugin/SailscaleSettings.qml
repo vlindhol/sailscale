@@ -88,6 +88,8 @@ Page {
         interval: 5000
         running: Qt.application.active
         repeat: true
+        // Refresh at once when Settings comes back to the foreground.
+        triggeredOnStart: true
         onTriggered: refreshStatus()
     }
 
