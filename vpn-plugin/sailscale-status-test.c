@@ -76,6 +76,15 @@ static void test_status_parse_no_address_field(void)
     g_assert_null(address);
 }
 
+static void test_conflict_parse(void)
+{
+    g_assert_true(sailscale_conflict_parse("{\"otherTailscale\":true}"));
+    g_assert_false(sailscale_conflict_parse("{\"otherTailscale\":false}"));
+    g_assert_false(sailscale_conflict_parse("{}"));
+    g_assert_false(sailscale_conflict_parse("not json"));
+    g_assert_false(sailscale_conflict_parse(NULL));
+}
+
 int main(int argc, char *argv[])
 {
     g_test_init(&argc, &argv, NULL);
@@ -88,6 +97,8 @@ int main(int argc, char *argv[])
                     test_status_parse_malformed);
     g_test_add_func("/sailscale/status/parse_no_address_field",
                     test_status_parse_no_address_field);
+
+    g_test_add_func("/sailscale/status/conflict_parse", test_conflict_parse);
 
     return g_test_run();
 }

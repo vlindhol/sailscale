@@ -20,6 +20,7 @@ The short-lived Go control binary that drives the bundled `tailscaled`.
 | `set` | `tailscale set` (exit node, routes, DNS, hostname) |
 | `status` | `tailscale status --json` (parsed, re-emitted) |
 | `version` | `tailscale version --json` (parsed, re-emitted) |
+| `conflict` | none (checks the device itself, see below) |
 
 ## Business rules
 
@@ -27,7 +28,8 @@ The short-lived Go control binary that drives the bundled `tailscaled`.
   the RPM-installed rename).
 - `--socket PATH` targets a specific `tailscaled` control socket. The flag is
   forwarded to the CLI for all commands. The ConnMan plugin runs `tailscaled`
-  on a non-default socket. If omitted, the CLI uses its own default socket.
+  on a non-default socket. If omitted, `sailscale-ctl` uses that same socket,
+  found under the home directory of the device owner (UID 100000).
 - `login` streams output so the caller (the standalone app) can capture the
   auth URL as it appears.
 - `logout` signs the device out of the tailnet:
@@ -35,6 +37,11 @@ The short-lived Go control binary that drives the bundled `tailscaled`.
   - `--keep-keys`: preserves local keys for quick re-auth.
 - `set` passes through flags for exit node, accept-routes, accept-dns (MagicDNS),
   and hostname configuration.
+- `conflict` prints `{"otherTailscale": true|false}`. It is true when another
+  Tailscale runs on the device: the `tailscale0` interface exists, or a daemon
+  answers on `/run/tailscale/tailscaled.sock`. Sailscale uses neither of these
+  defaults, so they always belong to another install (such as
+  `harbour-tailscale`). A leftover socket file with no daemon does not count.
 - `status`, `version` emit stable JSON. Only the fields Sailscale surfaces are
   kept. Consumers (including the ConnMan plugin and standalone app) do not
   depend on the CLI's text output, which Tailscale marks as subject to change.

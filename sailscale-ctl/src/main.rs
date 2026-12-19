@@ -31,6 +31,7 @@ Commands (local features only):
   set      change settings (--exit-node, --accept-routes, --accept-dns, --hostname)
   status   print self status, Tailscale IPs, and peers (JSON)
   version  print the bundled and client tailscale versions (JSON)
+  conflict print whether another Tailscale runs on this device (JSON)
 
 Flags:
   --tailscale PATH   path to the bundled tailscale CLI
@@ -80,6 +81,10 @@ fn main() -> ExitCode {
         Some("set") => shim.set(&parsed.cmd_args),
         Some("status") => shim.status(&mut stdout),
         Some("version") => shim.version(&mut stdout, BUNDLED_TAILSCALE_VERSION),
+        Some("conflict") => shim::write_json(
+            &mut stdout,
+            &serde_json::json!({ "otherTailscale": shim::other_tailscale() }),
+        ),
         Some(cmd) => {
             eprintln!("sailscale-ctl: unknown command {:?}\n\n{}", cmd, USAGE);
             return ExitCode::from(2);

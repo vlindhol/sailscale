@@ -20,8 +20,10 @@ configuration.
 
 ## Business rules
 
-- Status is read by running `sailscale-ctl --socket ... status` and parsing its
-  JSON output. The Settings page polls every 5 seconds while visible.
+- Status is read by running `sailscale-ctl status` and parsing its JSON
+  output. The Settings page polls every 5 seconds while visible.
+- When another Tailscale app runs on the device (`sailscale-ctl conflict`),
+  the page shows a warning and Connect is disabled until it stops.
 - Connect/Disconnect calls the ConnMan VPN D-Bus interface
   (`net.connman.vpn.Connection` on `/net/connman/vpn/connection/sailscale`).
 - The status shown matches the standalone app and the connectivity UI: they all

@@ -138,11 +138,11 @@ static void sailscale_free(struct sailscale_data *data)
 }
 
 /*
- * Run `sailscale-ctl --socket ... status` and return its raw JSON stdout as a
- * heap string (caller frees), or NULL if the child failed to run or exited
+ * Run `sailscale-ctl --socket ... <command>` and return its raw JSON stdout as
+ * a heap string (caller frees), or NULL if the child failed to run or exited
  * non-zero. The actual parsing lives in the pure sailscale-status module.
  */
-static gchar *sailscale_status_json(void)
+static gchar *sailscale_ctl_json(const gchar *command)
 {
     gchar *stdout_buf = NULL;
     gchar *stderr_buf = NULL;
@@ -151,7 +151,7 @@ static gchar *sailscale_status_json(void)
         (gchar *)SAILSCALE_CTL,
         (gchar *)"--socket",
         sailscale_socket,
-        (gchar *)"status",
+        (gchar *)command,
         NULL,
     };
     GError *error = NULL;
@@ -195,7 +195,7 @@ static gboolean sailscale_poll_cb(gpointer user_data)
     SailscaleState state;
     struct connman_ipaddress *ipaddress;
 
-    json = sailscale_status_json();
+    json = sailscale_ctl_json("status");
     if (json == NULL) {
         /* Daemon not responsive: if it has exited, vpn_died() will have
          * already torn us down. Nothing to relay. */
@@ -278,9 +278,21 @@ static int sailscale_connect(struct vpn_provider *provider,
                              const char *dbus_sender, void *user_data)
 {
     struct sailscale_data *data;
+    gchar *conflict_json;
+    gboolean conflict;
     int err;
 
     (void)if_name;  /* unused - tailscaled manages its own tun device */
+
+    /* Two Tailscale daemons share route table 52 and its rule priorities, so
+     * running ours next to another one can break both. Refuse instead. */
+    conflict_json = sailscale_ctl_json("conflict");
+    conflict = sailscale_conflict_parse(conflict_json);
+    g_free(conflict_json);
+    if (conflict) {
+        connman_error("sailscale: another Tailscale is running; not connecting");
+        return -EBUSY;
+    }
 
     data = g_try_new0(struct sailscale_data, 1);
     if (!data)
@@ -303,10 +315,12 @@ static int sailscale_connect(struct vpn_provider *provider,
     connman_task_add_argument(task, "--state", sailscale_state_file);
     connman_task_add_argument(task, "--socket", sailscale_socket);
     /*
-     * Kernel networking is tailscaled's default (auto-detects tun); we pass no
-     * --tun, so it creates its own tun interface and route table. A device
-     * without /dev/net/tun degrades to userspace per tailscaled's own fallback.
+     * Kernel networking with our own tun name. The default name (tailscale0)
+     * is left to other Tailscale installs, so sailscale-ctl can treat it as a
+     * sign that one is running. A device without /dev/net/tun degrades to
+     * userspace per tailscaled's own fallback.
      */
+    connman_task_add_argument(task, "--tun", "sailscale0");
 
     err = connman_task_run(task, sailscale_died, data, NULL, NULL, NULL);
     if (err < 0) {

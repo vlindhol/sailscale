@@ -49,4 +49,10 @@ SailscaleState sailscale_state_from_string(const gchar *state);
  */
 SailscaleState sailscale_status_parse(const gchar *json, gchar **address_out);
 
+/*
+ * Parse the JSON from `sailscale-ctl conflict`. Returns TRUE only when
+ * `otherTailscale` is true; malformed input or NULL returns FALSE.
+ */
+gboolean sailscale_conflict_parse(const gchar *json);
+
 #endif /* SAILSCALE_STATUS_H */

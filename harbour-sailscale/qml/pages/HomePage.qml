@@ -29,6 +29,7 @@ Page {
             }
             MenuItem {
                 text: sailscale.connected ? qsTr("Disconnect") : qsTr("Connect")
+                enabled: sailscale.connected || !sailscale.otherTailscale
                 onClicked: {
                     if (sailscale.connected) {
                         sailscale.disconnect()
@@ -61,6 +62,17 @@ Page {
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 x: Theme.horizontalPageMargin
                 text: sailscale.lastError
+                color: Theme.errorColor
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeSmall
+            }
+
+            // Another Tailscale blocks connecting (shared routes)
+            Label {
+                visible: sailscale.otherTailscale && !sailscale.connected
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                x: Theme.horizontalPageMargin
+                text: qsTr("Another Tailscale app is running on this device. Stop it before you connect Sailscale.")
                 color: Theme.errorColor
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
@@ -101,6 +113,7 @@ Page {
                     return qsTr("Connect")
                 }
                 enabled: !sailscale.connecting
+                         && (sailscale.connected || !sailscale.otherTailscale)
                 onClicked: {
                     if (sailscale.state === "NeedsLogin") {
                         pageStack.push(Qt.resolvedUrl("LoginPage.qml"))

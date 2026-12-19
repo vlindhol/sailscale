@@ -14,9 +14,11 @@ Page {
     property string tailscaleIP: ""
     property var peers: []
     property bool busy: false
+    property bool otherTailscale: false
 
     function refreshStatus() {
         statusProcess.start("/usr/bin/sailscale-ctl", ["status"])
+        conflictProcess.start("/usr/bin/sailscale-ctl", ["conflict"])
     }
 
     function parseStatus(output) {
@@ -50,6 +52,19 @@ Page {
         }
     }
 
+    // Another Tailscale on the device blocks connecting (see the VPN plugin)
+    Process {
+        id: conflictProcess
+        onFinished: {
+            try {
+                otherTailscale = exitCode === 0
+                        && JSON.parse(readAllStandardOutput()).otherTailscale === true
+            } catch (e) {
+                otherTailscale = false
+            }
+        }
+    }
+
     // ConnMan VPN D-Bus interface for connect/disconnect
     DBusInterface {
         id: connmanVPN
@@ -73,6 +88,8 @@ Page {
         interval: 5000
         running: Qt.application.active
         repeat: true
+        // Refresh at once when Settings comes back to the foreground.
+        triggeredOnStart: true
         onTriggered: refreshStatus()
     }
 
@@ -123,6 +140,16 @@ Page {
                 visible: tailscaleIP !== ""
             }
 
+            Label {
+                visible: otherTailscale && vpnState !== "Running"
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                x: Theme.horizontalPageMargin
+                text: qsTr("Another Tailscale app is running on this device. Stop it before you connect Sailscale.")
+                color: Theme.errorColor
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeSmall
+            }
+
             // Connect/Disconnect button
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -131,7 +158,7 @@ Page {
                     if (vpnState === "Running") return qsTr("Disconnect")
                     return qsTr("Connect")
                 }
-                enabled: !busy
+                enabled: !busy && (vpnState === "Running" || !otherTailscale)
                 onClicked: {
                     busy = true
                     if (vpnState === "Running") {
