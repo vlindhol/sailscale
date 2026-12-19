@@ -65,3 +65,22 @@ out:
 
     return state;
 }
+gboolean sailscale_conflict_parse(const gchar *json)
+{
+    struct json_object *root;
+    struct json_object *field;
+    gboolean conflict = FALSE;
+
+    if (json == NULL)
+        return FALSE;
+
+    root = json_tokener_parse(json);
+    if (root != NULL && json_object_is_type(root, json_type_object) &&
+        json_object_object_get_ex(root, "otherTailscale", &field))
+        conflict = json_object_get_boolean(field);
+
+    if (root != NULL)
+        json_object_put(root);
+
+    return conflict;
+}

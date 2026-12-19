@@ -1,7 +1,9 @@
 //! Shim that execs the bundled tailscale CLI and translates its output.
 
 use std::fs;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
+use std::os::unix::net::UnixStream;
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 use crate::schema::{CLIVersion, DaemonStatus, LoginView, UpJsonBlock, VersionView};
@@ -21,6 +23,28 @@ fn owner_state_dir_from(passwd: &str) -> Option<String> {
         .map(|l| l.split(':').collect::<Vec<_>>())
         .find(|f| f.len() >= 6 && f[2] == OWNER_UID)
         .map(|f| format!("{}/.local/share/sailscale", f[5]))
+}
+
+/// Another Tailscale on the device (such as harbour-tailscale) uses the default
+/// tun name and control socket. Ours uses sailscale0 and its own socket, so
+/// either default being in use means a second Tailscale is running.
+pub fn other_tailscale() -> bool {
+    other_tailscale_at(
+        Path::new("/sys/class/net/tailscale0"),
+        Path::new("/run/tailscale/tailscaled.sock"),
+    )
+}
+
+fn other_tailscale_at(tun: &Path, socket: &Path) -> bool {
+    if tun.exists() {
+        return true;
+    }
+    // A stale socket file refuses connections; only a live daemon counts.
+    // PermissionDenied means a root-only socket exists, which a live daemon has.
+    match UnixStream::connect(socket) {
+        Ok(_) => true,
+        Err(e) => e.kind() == ErrorKind::PermissionDenied,
+    }
 }
 
 /// Shim execs the bundled tailscale CLI's local features and re-emits a narrow,
@@ -244,7 +268,7 @@ impl Shim {
 }
 
 /// Write a value as pretty-printed JSON.
-fn write_json<W: Write, T: serde::Serialize>(w: &mut W, v: &T) -> Result<(), String> {
+pub fn write_json<W: Write, T: serde::Serialize>(w: &mut W, v: &T) -> Result<(), String> {
     serde_json::to_writer_pretty(&mut *w, v).map_err(|e| format!("failed to write JSON: {}", e))?;
     writeln!(w).map_err(|e| format!("failed to write newline: {}", e))?;
     Ok(())
@@ -264,6 +288,27 @@ mod tests {
             Some("/home/nemo/.local/share/sailscale")
         );
         assert_eq!(owner_state_dir_from("root:x:0:0::/root:/bin/sh\n"), None);
+    }
+
+    #[test]
+    fn test_other_tailscale_at() {
+        let dir = std::env::temp_dir().join(format!("sailscale-ot-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let tun = dir.join("tailscale0");
+        let sock = dir.join("tailscaled.sock");
+
+        assert!(!other_tailscale_at(&tun, &sock));
+
+        let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
+        assert!(other_tailscale_at(&tun, &sock));
+        // A stale socket file (no listener) does not count.
+        drop(listener);
+        assert!(!other_tailscale_at(&tun, &sock));
+
+        fs::write(&tun, "").unwrap();
+        assert!(other_tailscale_at(&tun, &sock));
+
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

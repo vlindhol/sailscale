@@ -21,6 +21,7 @@ SailscaleController::SailscaleController(QObject *parent)
     , m_acceptRoutes(false)
     , m_magicDNS(true)  // Default on per spec
     , m_waitingForAuth(false)
+    , m_otherTailscale(false)
     , m_currentProcess(nullptr)
 {
     // Set up status polling
@@ -121,6 +122,7 @@ QString SailscaleController::version() const { return m_version; }
 
 QString SailscaleController::daemonVersion() const { return m_daemonVersion; }
 
+bool SailscaleController::otherTailscale() const { return m_otherTailscale; }
 QString SailscaleController::lastError() const { return m_lastError; }
 
 // Public slots
@@ -128,6 +130,10 @@ QString SailscaleController::lastError() const { return m_lastError; }
 void SailscaleController::connect()
 {
     clearError();
+    if (m_otherTailscale) {
+        setError(tr("Another Tailscale app is running on this device. Stop it before you connect Sailscale."));
+        return;
+    }
     runCommand(QStringLiteral("up"));
 }
 
@@ -210,6 +216,7 @@ void SailscaleController::setHostname(const QString &name)
 
 void SailscaleController::refreshStatus()
 {
+    runCommand(QStringLiteral("conflict"));
     runCommand(QStringLiteral("status"));
 }
 
@@ -256,6 +263,13 @@ void SailscaleController::onProcessFinished(int exitCode, QProcess::ExitStatus e
             parseStatusOutput(output);
         } else if (m_currentCommand == QStringLiteral("version")) {
             parseVersionOutput(output);
+        } else if (m_currentCommand == QStringLiteral("conflict")) {
+            bool other = QJsonDocument::fromJson(output).object()
+                             .value(QStringLiteral("otherTailscale")).toBool();
+            if (other != m_otherTailscale) {
+                m_otherTailscale = other;
+                emit otherTailscaleChanged();
+            }
         } else if (m_currentCommand == QStringLiteral("login")) {
             // Check for auth URL in output
             QString out = QString::fromUtf8(output);
@@ -327,10 +341,10 @@ void SailscaleController::runCommand(const QString &command, const QStringList &
 {
     // Queue command if one is running
     if (m_currentProcess) {
-        // Don't queue duplicate status polls
-        if (command == QStringLiteral("status")) {
+        // Don't queue duplicate polls
+        if (command == QStringLiteral("status") || command == QStringLiteral("conflict")) {
             for (const auto &queued : m_commandQueue) {
-                if (queued.first == QStringLiteral("status")) {
+                if (queued.first == command) {
                     return;  // Already queued
                 }
             }

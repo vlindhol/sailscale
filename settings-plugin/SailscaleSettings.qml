@@ -14,9 +14,11 @@ Page {
     property string tailscaleIP: ""
     property var peers: []
     property bool busy: false
+    property bool otherTailscale: false
 
     function refreshStatus() {
         statusProcess.start("/usr/bin/sailscale-ctl", ["status"])
+        conflictProcess.start("/usr/bin/sailscale-ctl", ["conflict"])
     }
 
     function parseStatus(output) {
@@ -46,6 +48,19 @@ Page {
         onFinished: {
             if (exitCode === 0) {
                 parseStatus(readAllStandardOutput())
+            }
+        }
+    }
+
+    // Another Tailscale on the device blocks connecting (see the VPN plugin)
+    Process {
+        id: conflictProcess
+        onFinished: {
+            try {
+                otherTailscale = exitCode === 0
+                        && JSON.parse(readAllStandardOutput()).otherTailscale === true
+            } catch (e) {
+                otherTailscale = false
             }
         }
     }
@@ -123,6 +138,16 @@ Page {
                 visible: tailscaleIP !== ""
             }
 
+            Label {
+                visible: otherTailscale && vpnState !== "Running"
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                x: Theme.horizontalPageMargin
+                text: qsTr("Another Tailscale app is running on this device. Stop it before you connect Sailscale.")
+                color: Theme.errorColor
+                wrapMode: Text.Wrap
+                font.pixelSize: Theme.fontSizeSmall
+            }
+
             // Connect/Disconnect button
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -131,7 +156,7 @@ Page {
                     if (vpnState === "Running") return qsTr("Disconnect")
                     return qsTr("Connect")
                 }
-                enabled: !busy
+                enabled: !busy && (vpnState === "Running" || !otherTailscale)
                 onClicked: {
                     busy = true
                     if (vpnState === "Running") {

@@ -22,6 +22,12 @@ VPN provider in the Sailfish OS networking stack. It is loaded into `connman-vpn
 - Tailscale owns its own tun and route table; the plugin sets `VPN_FLAG_NO_TUN`
   so connman-vpnd never creates or hands off a tun device. It runs a daemon
   (`tailscaled`), so `VPN_FLAG_NO_DAEMON` is intentionally not set.
+- The tun interface is named `sailscale0`, not Tailscale's default
+  `tailscale0`, so it never clashes with another Tailscale install.
+- Before it starts `tailscaled`, `connect()` runs `sailscale-ctl conflict`. If
+  another Tailscale runs on the device, the connection fails and the daemon is
+  not started. Two Tailscale daemons use the same routing table and rules, so
+  running both could break the network for both of them.
 - The plugin reimplements no Tailscale logic — no peer negotiation, DERP,
   WireGuard, routing, or DNS. All of that lives in `tailscaled`.
 - The plugin compiles against ConnMan's installed plugin header

@@ -52,6 +52,9 @@ class SailscaleController : public QObject
     Q_PROPERTY(QString version READ version NOTIFY versionChanged)
     Q_PROPERTY(QString daemonVersion READ daemonVersion NOTIFY versionChanged)
 
+    // Another Tailscale (such as harbour-tailscale) runs on this device
+    Q_PROPERTY(bool otherTailscale READ otherTailscale NOTIFY otherTailscaleChanged)
+
     // Error state
     Q_PROPERTY(QString lastError READ lastError NOTIFY errorOccurred)
 
@@ -86,6 +89,8 @@ public:
     QString version() const;
     QString daemonVersion() const;
 
+    bool otherTailscale() const;
+
     QString lastError() const;
 
 public slots:
@@ -116,6 +121,7 @@ signals:
     void authStateChanged();
     void versionChanged();
     void errorOccurred(const QString &error);
+    void otherTailscaleChanged();
     void keyExpiryWarning(int daysRemaining);
     void loginSucceeded();
     void logoutSucceeded();
@@ -154,6 +160,7 @@ private:
     // Auth state
     QString m_authURL;
     bool m_waitingForAuth;
+    bool m_otherTailscale;
 
     // Runtime
     QTimer m_statusTimer;

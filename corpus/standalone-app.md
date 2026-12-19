@@ -21,6 +21,8 @@ commands and parsing their JSON output.
 ## Business rules
 
 - Primary CTA reflects state: **Log in** → **Connecting** → **Connected** (with IP) → **Disconnect**.
+- When another Tailscale app runs on the device (`sailscale-ctl conflict`),
+  the home screen shows a warning and Connect is disabled until it stops.
 - MagicDNS is **on** by default for a fresh install.
 - Exit node default is **none**, but the app remembers the last-chosen node and
   offers a quick "use last exit node" action.
