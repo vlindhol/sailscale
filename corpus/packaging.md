@@ -11,6 +11,10 @@ Sailscale is distributed as an RPM for Sailfish OS 5.x (aarch64).
   build downloads the pinned Tailscale binaries and checks their checksum.
 - `packaging/sailscale.conf` — the ConnMan VPN plugin configuration, installed
   to `/etc/connman/vpn-plugin/sailscale.conf`.
+- `packaging/Sailscale.permission` — the sailjail permission, installed to
+  `/etc/sailjail/permissions/`. Sailfish OS runs the app in a sandbox that shows
+  only the binaries that the permission allows. Without it, the app cannot run
+  `sailscale-ctl` or reach the socket directory of `tailscaled`.
 - `settings-plugin/sailscale.json` — the jolla-settings entry descriptor,
   installed to `/usr/share/jolla-settings/entries/sailscale.json`.
 - `settings-plugin/SailscaleSettings.qml` — the Settings-app page, installed to

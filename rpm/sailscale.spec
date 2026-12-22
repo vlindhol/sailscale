@@ -158,6 +158,10 @@ install -D -m 0644 vpn-plugin/sailscale.config \
 # Standalone app
 make -C build/app install INSTALL_ROOT=%{buildroot}
 
+# Sailjail permission that lets the app run sailscale-ctl
+install -D -m 0644 packaging/Sailscale.permission \
+    %{buildroot}%{_sysconfdir}/sailjail/permissions/Sailscale.permission
+
 # Settings-app integration
 install -D -m 0644 settings-plugin/sailscale.json \
     %{buildroot}%{_datadir}/jolla-settings/entries/sailscale.json
@@ -192,6 +196,7 @@ fi
 %{_libexecdir}/sailscale/tailscaled
 %{_libdir}/connman/plugins-vpn/sailscale.so
 %config(noreplace) %{_sysconfdir}/connman/vpn-plugin/sailscale.conf
+%{_sysconfdir}/sailjail/permissions/Sailscale.permission
 %{_datadir}/jolla-settings/entries/sailscale.json
 %dir %{_datadir}/sailscale
 %{_datadir}/sailscale/sailscale.config
