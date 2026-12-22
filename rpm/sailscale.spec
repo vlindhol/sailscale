@@ -33,15 +33,19 @@ Sailscale is a Tailscale client for Sailfish OS. A ConnMan VPN plugin
 supervises the bundled tailscaled daemon, and a control binary (sailscale-ctl)
 provides a stable interface for the UI.
 
-# Map RPM arch to Tailscale/Go arch names
+# Map RPM arch to Tailscale/Go arch names and Rust targets (the SDK rustc is an
+# i686 host compiler and emits i686 binaries unless --target is given)
 %ifarch aarch64
 %global ts_arch arm64
+%global rust_target aarch64-unknown-linux-gnu
 %endif
 %ifarch armv7hl armv7tnhl
 %global ts_arch arm
+%global rust_target armv7-unknown-linux-gnueabihf
 %endif
 %ifarch i486 i586
 %global ts_arch 386
+%global rust_target i686-unknown-linux-gnu
 %endif
 
 %prep
@@ -87,10 +91,10 @@ TS_VERSION="$(cat tailscale/VERSION)"
 cd sailscale-ctl
 if [ -d vendor ]; then
     echo "Using vendored dependencies (offline build)..."
-    SAILSCALE_TAILSCALE_VERSION="${TS_VERSION}" cargo build --release --offline
+    SAILSCALE_TAILSCALE_VERSION="${TS_VERSION}" cargo build --release --offline --target %{rust_target}
 else
     echo "Fetching dependencies online..."
-    SAILSCALE_TAILSCALE_VERSION="${TS_VERSION}" cargo build --release -j1
+    SAILSCALE_TAILSCALE_VERSION="${TS_VERSION}" cargo build --release -j1 --target %{rust_target}
 fi
 cd ..
 
@@ -109,7 +113,7 @@ rm -rf %{buildroot}
 TS_VERSION="$(cat tailscale/VERSION)"
 
 # Control binary (Rust)
-install -D -m 0755 sailscale-ctl/target/release/sailscale-ctl \
+install -D -m 0755 sailscale-ctl/target/%{rust_target}/release/sailscale-ctl \
     %{buildroot}%{_bindir}/sailscale-ctl
 %{__strip} %{buildroot}%{_bindir}/sailscale-ctl
 
