@@ -34,9 +34,12 @@
 #include <errno.h>
 #include <pwd.h>
 #include <string.h>
+#include <unistd.h>
+#include <sys/types.h>
 #include <sys/socket.h>
 
 #include <glib.h>
+#include <glib/gstdio.h>
 
 #define CONNMAN_API_SUBJECT_TO_CHANGE
 #include <connman/plugin.h>
@@ -81,6 +84,9 @@
 #define SAILSCALE_OWNER_UID 100000
 static gchar *sailscale_socket;
 static gchar *sailscale_state_file;
+static gchar *sailscale_owner_name;
+static uid_t sailscale_owner_uid;
+static gid_t sailscale_owner_gid;
 
 /* Poll interval for reading tailscaled's self-reported state. */
 #define SAILSCALE_POLL_INTERVAL_MS 1000
@@ -101,6 +107,10 @@ struct sailscale_data {
     SailscaleState last_state;
     /* Last address we set, so a re-poll with the same result is a no-op. */
     char *last_address;
+
+    /* tailscaled runs as root. The owner must be its operator, so that the app
+     * and sailscale-ctl (which run as the owner) can change settings and log in. */
+    gboolean operator_set;
 };
 
 static void sailscale_stop_poll(struct sailscale_data *data)
@@ -178,6 +188,33 @@ static gchar *sailscale_ctl_json(const gchar *command)
 }
 
 /*
+ * Make the device owner the operator of tailscaled: `tailscale set --operator`.
+ * Returns TRUE if sailscale-ctl succeeded. Needs root, which the plugin has.
+ */
+static gboolean sailscale_set_operator(void)
+{
+    gchar *operator_arg = g_strdup_printf("--operator=%s", sailscale_owner_name);
+    gchar *argv[] = {
+        (gchar *)SAILSCALE_CTL,
+        (gchar *)"--socket",
+        sailscale_socket,
+        (gchar *)"set",
+        operator_arg,
+        NULL,
+    };
+    gint exit_status = 0;
+    GError *error = NULL;
+    gboolean ok;
+
+    ok = g_spawn_sync(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL,
+                      NULL, NULL, &exit_status, &error);
+    g_clear_error(&error);
+    g_free(operator_arg);
+
+    return ok && exit_status == 0;
+}
+
+/*
  * Read tailscaled's self-reported state and mirror it into the provider.
  *
  * When the backend reports Running with an address we have not yet relayed, we
@@ -204,6 +241,9 @@ static gboolean sailscale_poll_cb(gpointer user_data)
 
     state = sailscale_status_parse(json, &address);
     g_free(json);
+
+    if (!data->operator_set && sailscale_set_operator())
+        data->operator_set = TRUE;
 
     if (state == SAILSCALE_STATE_RUNNING) {
         if (address && g_strcmp0(address, data->last_address) != 0) {
@@ -279,6 +319,7 @@ static int sailscale_connect(struct vpn_provider *provider,
 {
     struct sailscale_data *data;
     gchar *conflict_json;
+    gchar *dir;
     gboolean conflict;
     int err;
 
@@ -297,6 +338,13 @@ static int sailscale_connect(struct vpn_provider *provider,
     data = g_try_new0(struct sailscale_data, 1);
     if (!data)
         return -ENOMEM;
+
+    /* tailscaled runs as root and creates its socket and state here. */
+    dir = g_path_get_dirname(sailscale_socket);
+    if (g_mkdir_with_parents(dir, 0700) == 0 &&
+        chown(dir, sailscale_owner_uid, sailscale_owner_gid) != 0)
+        connman_error("sailscale: cannot change the owner of %s", dir);
+    g_free(dir);
 
     vpn_provider_set_plugin_data(provider, data);
     data->provider = vpn_provider_ref(provider);
@@ -373,6 +421,9 @@ static int sailscale_init(void)
         return -ENOENT;
     }
 
+    sailscale_owner_name = g_strdup(owner->pw_name);
+    sailscale_owner_uid = owner->pw_uid;
+    sailscale_owner_gid = owner->pw_gid;
     sailscale_socket = g_strdup_printf("%s/.local/share/sailscale/tailscaled.sock",
                                        owner->pw_dir);
     sailscale_state_file = g_strdup_printf("%s/.local/share/sailscale/tailscaled.state",
@@ -386,6 +437,7 @@ static void sailscale_exit(void)
     vpn_unregister("sailscale");
     g_free(sailscale_socket);
     g_free(sailscale_state_file);
+    g_free(sailscale_owner_name);
 }
 
 CONNMAN_PLUGIN_DEFINE(sailscale, "Sailscale VPN plugin", VERSION,

@@ -170,11 +170,6 @@ install -D -m 0644 settings-plugin/SailscaleSettings.qml \
     %{buildroot}%{_datadir}/jolla-settings/pages/sailscale/SailscaleSettings.qml
 
 %post
-# Run tailscaled as the device owner (UID 100000). Its name differs between devices.
-OWNER="$(getent passwd 100000 | cut -d: -f1)"
-if [ -n "$OWNER" ]; then
-    sed -i "s/@OWNER@/$OWNER/" %{_sysconfdir}/connman/vpn-plugin/sailscale.conf
-fi
 # Sailfish OS reads VPN provisioning from the system storage of connman. It needs
 # the file in both directories, and the directories are root-only (0700).
 for d in connman connman-vpn; do
