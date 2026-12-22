@@ -357,7 +357,7 @@ void SailscaleController::runCommand(const QString &command, const QStringList &
     m_currentCommand = command;
     m_currentArgs = args;
 
-    QObject::connect(m_currentProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+    QObject::connect(m_currentProcess, static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished),
                      this, &SailscaleController::onProcessFinished);
     QObject::connect(m_currentProcess, &QProcess::errorOccurred,
                      this, &SailscaleController::onProcessError);
