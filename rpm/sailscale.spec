@@ -3,6 +3,7 @@
 # Builds:
 # - The ConnMan VPN plugin (sailscale.so) from C source
 # - The control binary (sailscale-ctl) from Rust source
+# - The standalone Silica app (harbour-sailscale) from C++/QML source
 # - Bundles pre-built Tailscale static binaries from pkgs.tailscale.com
 #
 # Supports aarch64 and armv7hl architectures.
@@ -21,12 +22,19 @@ BuildRequires: connman-devel
 BuildRequires: pkgconfig(glib-2.0)
 BuildRequires: pkgconfig(json-c)
 BuildRequires: pkgconfig(dbus-1)
+BuildRequires: pkgconfig(sailfishapp) >= 1.0.2
+BuildRequires: pkgconfig(Qt5Core)
+BuildRequires: pkgconfig(Qt5Qml)
+BuildRequires: pkgconfig(Qt5Quick)
+BuildRequires: pkgconfig(Qt5DBus)
+BuildRequires: desktop-file-utils
 BuildRequires: curl
 BuildRequires: rust
 BuildRequires: cargo
 
 Requires:      connman
 Requires:      json-c
+Requires:      sailfishsilica-qt5 >= 0.10.9
 
 %description
 Sailscale is a Tailscale client for Sailfish OS. A ConnMan VPN plugin
@@ -107,6 +115,14 @@ gcc -Wall -Wextra -O2 \
     -o sailscale.so \
     $(pkg-config --libs glib-2.0 dbus-1 json-c)
 
+# --- Build the standalone app (harbour-sailscale) ---
+echo "Building the standalone app..."
+mkdir -p build/app
+cd build/app
+%qmake5 ../../harbour-sailscale/harbour-sailscale.pro
+make %{?_smp_mflags}
+cd ../..
+
 %install
 rm -rf %{buildroot}
 
@@ -138,6 +154,9 @@ install -D -m 0644 packaging/sailscale.conf \
 # ConnMan VPN provider provisioning. %post copies it to the connman directories.
 install -D -m 0644 vpn-plugin/sailscale.config \
     %{buildroot}%{_datadir}/sailscale/sailscale.config
+
+# Standalone app
+make -C build/app install INSTALL_ROOT=%{buildroot}
 
 # Settings-app integration
 install -D -m 0644 settings-plugin/sailscale.json \
@@ -176,6 +195,9 @@ fi
 %{_datadir}/jolla-settings/entries/sailscale.json
 %dir %{_datadir}/sailscale
 %{_datadir}/sailscale/sailscale.config
+%{_bindir}/harbour-sailscale
+%{_datadir}/applications/harbour-sailscale.desktop
+%{_datadir}/harbour-sailscale
 %dir %{_datadir}/jolla-settings/pages/sailscale
 %{_datadir}/jolla-settings/pages/sailscale/SailscaleSettings.qml
 

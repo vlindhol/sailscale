@@ -4,11 +4,11 @@ Sailscale is distributed as an RPM for Sailfish OS 5.x (aarch64).
 
 ## Contents
 
-- `rpm/sailscale.spec` — the build-ready RPM spec. It compiles the ConnMan VPN
-  plugin (`sailscale.so`) from source and packages it together with two inputs
-  that are produced **outside** the Sailfish SDK: the `sailscale-ctl` control
-  binary (pure Go, cross-compiled on Ubuntu) and the pinned Tailscale binaries
-  (downloaded + checksum-verified). Those land in `dist/` before the spec runs.
+- `rpm/sailscale.spec` — the build-ready RPM spec. One RPM holds the whole product:
+  the ConnMan VPN plugin (`sailscale.so`, C), the `sailscale-ctl` control binary
+  (Rust, built with `--target` for the RPM architecture), the standalone app
+  (`harbour-sailscale`, C++/QML, built with qmake), and the Settings page. The
+  build downloads the pinned Tailscale binaries and checks their checksum.
 - `packaging/sailscale.conf` — the ConnMan VPN plugin configuration, installed
   to `/etc/connman/vpn-plugin/sailscale.conf`.
 - `settings-plugin/sailscale.json` — the jolla-settings entry descriptor,
