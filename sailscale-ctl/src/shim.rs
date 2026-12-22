@@ -301,8 +301,11 @@ mod tests {
 
         let listener = std::os::unix::net::UnixListener::bind(&sock).unwrap();
         assert!(other_tailscale_at(&tun, &sock));
-        // A stale socket file (no listener) does not count.
+        // A stale socket file (no listener) does not count. Use a plain file here: a
+        // dropped listener can stay alive for a moment in a child that another test forks.
         drop(listener);
+        fs::remove_file(&sock).unwrap();
+        fs::write(&sock, "").unwrap();
         assert!(!other_tailscale_at(&tun, &sock));
 
         fs::write(&tun, "").unwrap();
