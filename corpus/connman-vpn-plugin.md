@@ -17,6 +17,13 @@ VPN provider in the Sailfish OS networking stack. It is loaded into `connman-vpn
 
 ## Business rules
 
+- `tailscaled` runs as the device owner (UID 100000), so that its control socket in the
+  owner's home is reachable by `sailscale-ctl`. The plugin config
+  `/etc/connman/vpn-plugin/sailscale.conf` uses the section `[DACPrivileges]` (any
+  other section name is ignored). It needs the owner name, not the UID: the RPM
+  `%post` script writes it, because it differs between devices (`defaultuser`,
+  `nemo`). The groups `vpn`, `inet` and `net_admin` give access to `/dev/net/tun`
+  and to networking.
 - Provider identity is `sailscale`; the provider provisioning `.config` uses
   `Type = sailscale`, which must match the name passed to `vpn_register()`.
 - Tailscale owns its own tun and route table; the plugin sets `VPN_FLAG_NO_TUN`
