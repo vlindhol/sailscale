@@ -2,5 +2,6 @@
 Type=Application
 Name=Sailscale
 Icon=harbour-sailscale
-Exec=harbour-sailscale
+Exec=harbour-sailscale %u
+MimeType=x-scheme-handler/sailscale;
 X-Nemo-Application-Type=silica-qt5
