@@ -15,6 +15,7 @@ Page {
     property string tailscaleIP: ""
     property string connectionPath: ""
     property bool busy: false
+    property bool connectFailed: false
 
     function applyConnections(connections) {
         connectionPath = ""
@@ -39,12 +40,17 @@ Page {
 
     function toggleConnection() {
         busy = true
+        connectFailed = false
         var done = function() {
             busy = false
             refreshStatus()
         }
+        var failed = function() {
+            connectFailed = true
+            done()
+        }
         var active = vpnState === "ready" || vpnState === "configuration"
-        connmanVPN.call(active ? "Disconnect" : "Connect", [], done, done)
+        connmanVPN.call(active ? "Disconnect" : "Connect", [], done, failed)
     }
 
     // ConnMan VPN D-Bus interface for connect/disconnect
@@ -121,10 +127,10 @@ Page {
             }
 
             Label {
-                visible: vpnState === "failure"
+                visible: vpnState === "failure" || connectFailed
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 x: Theme.horizontalPageMargin
-                text: qsTr("Sailscale could not connect. If you must log in, or if another Tailscale app runs on this device, use the Sailscale app.")
+                text: qsTr("Sailscale could not connect. Another Tailscale app can run on this device. Stop it and try again.")
                 color: Theme.errorColor
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall

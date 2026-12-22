@@ -27,7 +27,7 @@ configuration.
   the `IPv4` address. It does not run `sailscale-ctl`: QML on Sailfish OS cannot
   start processes.
 - Connect/Disconnect calls `net.connman.vpn.Connection` on the path that it found.
-- If the connection fails, the page tells the user to open the Sailscale app. A
+- If the connection fails, or ConnMan refuses the connect call, the page shows a message. A
   failure can mean that login is needed or that another Tailscale app runs on the
   device (see the conflict rule in `connman-vpn-plugin.md`).
 - If no connection exists, the page shows "Not set up" and disables Connect.
