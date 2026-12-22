@@ -27,6 +27,7 @@ Commands (local features only):
   up       bring the tailnet online
   down     take the tailnet offline
   login    start interactive login (prints auth URL)
+           --login-server URL  use this control server, for example Headscale
   logout   sign out of the tailnet (--purge to wipe local state, --keep-keys to preserve keys)
   set      change settings (--exit-node, --accept-routes, --accept-dns, --hostname)
   status   print self status, Tailscale IPs, and peers (JSON)
@@ -76,7 +77,7 @@ fn main() -> ExitCode {
     let result = match parsed.command.as_deref() {
         Some("up") => shim.up(),
         Some("down") => shim.down(),
-        Some("login") => shim.login(&mut stdout),
+        Some("login") => shim.login(&mut stdout, &parsed.cmd_args),
         Some("logout") => shim.logout(&parsed.cmd_args, parsed.purge),
         Some("set") => shim.set(&parsed.cmd_args),
         Some("status") => shim.status(&mut stdout),

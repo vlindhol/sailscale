@@ -55,6 +55,20 @@ Page {
                 }
             }
 
+            TextField {
+                width: parent.width
+                label: qsTr("Control server (used at the next login)")
+                placeholderText: qsTr("Tailscale (default)")
+                text: sailscale.loginServer
+                inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
+                EnterKey.iconSource: "image://theme/icon-m-enter-accept"
+                EnterKey.onClicked: {
+                    sailscale.loginServer = text
+                    focus = false
+                }
+                onActiveFocusChanged: if (!activeFocus) sailscale.loginServer = text
+            }
+
             // Exit Node
             SectionHeader {
                 text: qsTr("Exit Node")

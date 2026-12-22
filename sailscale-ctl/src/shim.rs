@@ -47,6 +47,42 @@ fn other_tailscale_at(tun: &Path, socket: &Path) -> bool {
     }
 }
 
+/// Read `--login-server URL` (or `--login-server=URL`) from the login arguments.
+///
+/// The URL is the control server, for example a Headscale server. It must start
+/// with http:// or https://. An empty value means the default Tailscale server.
+fn login_server_arg(cmd_args: &[String]) -> Result<Option<String>, String> {
+    let mut value: Option<&str> = None;
+    let mut i = 0;
+    while i < cmd_args.len() {
+        let arg = cmd_args[i].as_str();
+        if arg == "--login-server" {
+            value = Some(
+                cmd_args
+                    .get(i + 1)
+                    .ok_or("--login-server requires a URL")?
+                    .as_str(),
+            );
+            i += 2;
+        } else if let Some(v) = arg.strip_prefix("--login-server=") {
+            value = Some(v);
+            i += 1;
+        } else {
+            return Err(format!("login: unknown argument {:?}", arg));
+        }
+    }
+    match value.map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(url) if url.starts_with("https://") || url.starts_with("http://") => {
+            Ok(Some(url.to_string()))
+        }
+        Some(url) => Err(format!(
+            "--login-server must start with https:// or http://, got {:?}",
+            url
+        )),
+    }
+}
+
 /// Shim execs the bundled tailscale CLI's local features and re-emits a narrow,
 /// stable JSON contract. It owns no Tailscale logic; everything is delegated.
 pub struct Shim {
@@ -92,8 +128,17 @@ impl Shim {
     ///
     /// We use `up` instead of `login` because `up --json` provides structured
     /// output with the auth URL, while `login` only prints to stderr.
-    pub fn login<W: Write>(&self, w: &mut W) -> Result<(), String> {
-        let args = self.cli_args(&["up", "--json", "--timeout=5s"]);
+    pub fn login<W: Write>(&self, w: &mut W, cmd_args: &[String]) -> Result<(), String> {
+        let mut up_args = vec![
+            "up".to_string(),
+            "--json".to_string(),
+            "--timeout=5s".to_string(),
+        ];
+        if let Some(server) = login_server_arg(cmd_args)? {
+            up_args.push(format!("--login-server={}", server));
+        }
+        let up_args: Vec<&str> = up_args.iter().map(|a| a.as_str()).collect();
+        let args = self.cli_args(&up_args);
 
         let output = Command::new(&self.tailscale_path)
             .args(&args)
@@ -312,6 +357,27 @@ mod tests {
         assert!(other_tailscale_at(&tun, &sock));
 
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn strs(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn test_login_server_arg() {
+        assert_eq!(login_server_arg(&[]), Ok(None));
+        assert_eq!(login_server_arg(&strs(&["--login-server", ""])), Ok(None));
+        assert_eq!(
+            login_server_arg(&strs(&["--login-server", "https://hs.example.com"])),
+            Ok(Some("https://hs.example.com".to_string()))
+        );
+        assert_eq!(
+            login_server_arg(&strs(&["--login-server=https://hs.example.com"])),
+            Ok(Some("https://hs.example.com".to_string()))
+        );
+        assert!(login_server_arg(&strs(&["--login-server"])).is_err());
+        assert!(login_server_arg(&strs(&["--login-server", "hs.example.com"])).is_err());
+        assert!(login_server_arg(&strs(&["--bogus"])).is_err());
     }
 
     #[test]

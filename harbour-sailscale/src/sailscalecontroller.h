@@ -57,6 +57,9 @@ class SailscaleController : public QObject
     // Another Tailscale (such as harbour-tailscale) runs on this device
     Q_PROPERTY(bool otherTailscale READ otherTailscale NOTIFY otherTailscaleChanged)
 
+    // Control server for login. Empty means the default Tailscale server.
+    Q_PROPERTY(QString loginServer READ loginServer WRITE setLoginServer NOTIFY loginServerChanged)
+
     // Error state
     Q_PROPERTY(QString lastError READ lastError NOTIFY errorOccurred)
 
@@ -93,6 +96,8 @@ public:
 
     bool otherTailscale() const;
 
+    QString loginServer() const;
+
     QString lastError() const;
 
 public slots:
@@ -107,6 +112,7 @@ public slots:
     void setAcceptRoutes(bool accept);
     void setMagicDNS(bool enabled);
     void setHostname(const QString &name);
+    void setLoginServer(const QString &url);
 
     // Actions
     void refreshStatus();
@@ -124,6 +130,7 @@ signals:
     void versionChanged();
     void errorOccurred(const QString &error);
     void otherTailscaleChanged();
+    void loginServerChanged();
     void keyExpiryWarning(int daysRemaining);
     void loginSucceeded();
     void logoutSucceeded();
@@ -143,6 +150,7 @@ private:
     void parseVersionOutput(const QByteArray &output);
     void setError(const QString &error);
     void clearError();
+    QStringList loginArgs() const;
 
     // Cached status
     QString m_state;
@@ -166,6 +174,7 @@ private:
     QString m_authURL;
     bool m_waitingForAuth;
     bool m_otherTailscale;
+    QString m_loginServer;
 
     // ConnMan VPN connection state: idle, configuration, ready, disconnect, failure
     QString m_vpnState;

@@ -15,7 +15,7 @@ The short-lived Go control binary that drives the bundled `tailscaled`.
 |---------|--------------|
 | `up` | `tailscale up` |
 | `down` | `tailscale down` |
-| `login` | `tailscale login` (interactive auth, streams output with URL) |
+| `login` | `tailscale up --json` (interactive auth, returns the auth URL). `--login-server URL` selects a control server such as Headscale; the URL must start with `https://` or `http://`. |
 | `logout` | `tailscale logout` (`--purge` removes state, `--keep-keys` preserves keys) |
 | `set` | `tailscale set` (exit node, routes, DNS, hostname) |
 | `status` | `tailscale status --json` (parsed, re-emitted) |

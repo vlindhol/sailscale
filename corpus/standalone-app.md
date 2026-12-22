@@ -13,7 +13,7 @@ commands and parsing their JSON output.
 | Screen | Purpose |
 |--------|---------|
 | Home | Online state, IP (100.x), key expiry countdown, self status, peer list |
-| Login | Auth URL and QR code; waits for browser approval, then transitions to connected |
+| Login | Control server field (empty means Tailscale), then Log in; shows the auth URL and QR code; waits for browser approval, then transitions to connected |
 | Settings | Hostname, exit node picker, accept-routes toggle, MagicDNS toggle, logout |
 | Advanced | Version info, network diagnostics, placeholders for deferred server features |
 | Cover | Quick status view on the Sailfish home screen with connect/disconnect actions |
@@ -31,6 +31,15 @@ commands and parsing their JSON output.
   relevant screen. Key events also trigger a Sailfish notification.
 - Roaming and network changes re-establish the tunnel silently; the status shows
   "reconnecting" without user action.
+
+## Control server
+
+The user can log in to a Headscale server or another control server instead of
+Tailscale. The Login page and the Settings page have a "Control server" field. The
+app saves the value (empty means the default Tailscale server). A value without a
+scheme gets `https://`. The app passes the value to `sailscale-ctl login
+--login-server`. The server applies at login only. To change it for a registered
+node, log out first.
 
 ## Communication
 

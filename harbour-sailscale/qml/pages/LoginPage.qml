@@ -15,12 +15,7 @@ Page {
     allowedOrientations: Orientation.All
 
     property bool authInProgress: sailscale.waitingForAuth
-
-    onStatusChanged: {
-        if (status === PageStatus.Active && !authInProgress) {
-            sailscale.login()
-        }
-    }
+    property bool notStarted: !authInProgress && sailscale.authURL === ""
 
     // QR Code generator
     QRCodeImage {
@@ -70,12 +65,35 @@ Page {
                     } else if (authInProgress) {
                         return qsTr("Starting authentication...")
                     } else {
-                        return qsTr("Tap to start authentication")
+                        return qsTr("Choose the control server, then log in.")
                     }
                 }
                 color: Theme.highlightColor
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
+            }
+
+            // Control server, for example a Headscale server
+            TextField {
+                visible: loginPage.notStarted
+                width: parent.width
+                label: qsTr("Control server")
+                placeholderText: qsTr("Tailscale (default)")
+                text: sailscale.loginServer
+                inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
+                EnterKey.iconSource: "image://theme/icon-m-enter-accept"
+                EnterKey.onClicked: {
+                    sailscale.loginServer = text
+                    focus = false
+                }
+                onActiveFocusChanged: if (!activeFocus) sailscale.loginServer = text
+            }
+
+            Button {
+                visible: loginPage.notStarted
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("Log in")
+                onClicked: sailscale.login()
             }
 
             // Auth URL display

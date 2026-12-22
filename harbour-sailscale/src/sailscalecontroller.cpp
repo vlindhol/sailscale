@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QDateTime>
 #include <QDebug>
+#include <QSettings>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
@@ -35,6 +36,8 @@ SailscaleController::SailscaleController(QObject *parent)
     , m_vpnPollPending(false)
     , m_currentProcess(nullptr)
 {
+    m_loginServer = QSettings().value(QStringLiteral("loginServer")).toString();
+
     // Set up status polling
     QObject::connect(&m_statusTimer, &QTimer::timeout,
                      this, &SailscaleController::onStatusPollTimeout);
@@ -135,6 +138,7 @@ QString SailscaleController::version() const { return m_version; }
 QString SailscaleController::daemonVersion() const { return m_daemonVersion; }
 
 bool SailscaleController::otherTailscale() const { return m_otherTailscale; }
+QString SailscaleController::loginServer() const { return m_loginServer; }
 QString SailscaleController::lastError() const { return m_lastError; }
 
 // Public slots
@@ -160,7 +164,7 @@ void SailscaleController::login()
     clearError();
     m_waitingForAuth = true;
     emit authStateChanged();
-    runCommand(QStringLiteral("login"));
+    runCommand(QStringLiteral("login"), loginArgs());
 }
 
 void SailscaleController::logout(bool wipeKeys)
@@ -171,6 +175,23 @@ void SailscaleController::logout(bool wipeKeys)
         args << QStringLiteral("--keep-keys");
     }
     runCommand(QStringLiteral("logout"), args);
+}
+
+void SailscaleController::setLoginServer(const QString &url)
+{
+    QString server = url.trimmed();
+    while (server.endsWith(QLatin1Char('/'))) {
+        server.chop(1);
+    }
+    // Accept "headscale.example.com" and add the scheme.
+    if (!server.isEmpty() && !server.contains(QStringLiteral("://"))) {
+        server.prepend(QStringLiteral("https://"));
+    }
+    if (server == m_loginServer) return;
+
+    m_loginServer = server;
+    QSettings().setValue(QStringLiteral("loginServer"), m_loginServer);
+    emit loginServerChanged();
 }
 
 void SailscaleController::setExitNode(const QString &nodeId)
@@ -241,7 +262,7 @@ void SailscaleController::reauthenticate()
     clearError();
     m_waitingForAuth = true;
     emit authStateChanged();
-    runCommand(QStringLiteral("login"));
+    runCommand(QStringLiteral("login"), loginArgs());
 }
 
 // Private slots
@@ -563,6 +584,15 @@ void SailscaleController::setError(const QString &error)
 {
     m_lastError = error;
     emit errorOccurred(error);
+}
+
+QStringList SailscaleController::loginArgs() const
+{
+    QStringList args;
+    if (!m_loginServer.isEmpty()) {
+        args << QStringLiteral("--login-server") << m_loginServer;
+    }
+    return args;
 }
 
 void SailscaleController::clearError()
