@@ -15,11 +15,12 @@ Sailscale is distributed as an RPM for Sailfish OS 5.x (aarch64).
   installed to `/usr/share/jolla-settings/entries/sailscale.json`.
 - `settings-plugin/SailscaleSettings.qml` — the Settings-app page, installed to
   `/usr/share/jolla-settings/pages/sailscale/SailscaleSettings.qml`.
-- `vpn-plugin/sailscale.config` — the provider provisioning file. It is **not
-  packaged yet**: its correct installed location on Sailfish (multiuser/sailjail
-  provisioning) is still to be determined, and the plugin works without it
-  (a connection can be created via the Settings UI or the ConnMan Manager API).
-  It is kept in-tree as the intended provisioning source.
+- `vpn-plugin/sailscale.config` — the provider provisioning file, installed to
+  `/usr/share/sailscale/sailscale.config`. The `%post` script copies it to
+  `/home/.system/var/lib/connman/` and `/home/.system/var/lib/connman-vpn/`. On
+  Sailfish OS, connman-vpnd finds the provider name in the second directory and
+  reads the content from the first. The directories are root-only, so the RPM does
+  not own them. `%post` and `%postun` restart `connman-vpn.service`.
 
 The spec lives in `rpm/` per the `mb2`/`sfdk` (and Sailfish OBS `tar_git`)
 convention, and is built with `mb2 --target SailfishOS-<ver>-aarch64 build` or

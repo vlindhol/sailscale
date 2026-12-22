@@ -20,17 +20,21 @@ configuration.
 
 ## Business rules
 
-- Status is read by running `sailscale-ctl status` and parsing its JSON
-  output. The Settings page polls every 5 seconds while visible.
-- When another Tailscale app runs on the device (`sailscale-ctl conflict`),
-  the page shows a warning and Connect is disabled until it stops.
-- Connect/Disconnect calls the ConnMan VPN D-Bus interface
-  (`net.connman.vpn.Connection` on `/net/connman/vpn/connection/sailscale`).
-- The status shown matches the standalone app and the connectivity UI: they all
-  read from the same source (`tailscaled` via `sailscale-ctl status`).
-- The "Open Sailscale" link launches the standalone app via a `sailscale://` URL.
+- The page finds the Sailscale connection by asking `net.connman.vpn`
+  (`Manager.GetConnections`) for the connection of `Type` `sailscale`. It polls every
+  5 seconds while visible. It does not use a fixed D-Bus path.
+- The page shows the ConnMan state (`ready`, `configuration`, `failure`, `idle`) and
+  the `IPv4` address. It does not run `sailscale-ctl`: QML on Sailfish OS cannot
+  start processes.
+- Connect/Disconnect calls `net.connman.vpn.Connection` on the path that it found.
+- If the connection fails, the page tells the user to open the Sailscale app. A
+  failure can mean that login is needed or that another Tailscale app runs on the
+  device (see the conflict rule in `connman-vpn-plugin.md`).
+- If no connection exists, the page shows "Not set up" and disables Connect.
+- Peers, login, and exit nodes are only in the standalone app. The page links to it
+  with a `sailscale://` URL.
 
 ## Boundary rule
 
-The Settings page owns no Tailscale logic. It is a thin view over `sailscale-ctl`
-status output and ConnMan's D-Bus API.
+The Settings page owns no Tailscale logic. It is a thin view over ConnMan's VPN
+D-Bus API.
