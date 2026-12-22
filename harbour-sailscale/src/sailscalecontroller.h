@@ -1,8 +1,9 @@
 /*
  * SailscaleController - Backend interface to sailscale-ctl
  *
- * Runs sailscale-ctl commands and parses their JSON output. Polls status
- * periodically and emits signals for QML to react to state changes.
+ * Reads the connection state from the ConnMan VPN service, and starts and stops
+ * the connection through it. Runs sailscale-ctl commands and parses their JSON
+ * output. Polls the daemon status only while the connection is active.
  */
 
 #ifndef SAILSCALECONTROLLER_H
@@ -15,6 +16,7 @@
 #include <QTimer>
 #include <QProcess>
 #include <QGuiApplication>
+#include <QDBusPendingCallWatcher>
 
 class SailscaleController : public QObject
 {
@@ -133,6 +135,9 @@ private slots:
     void onApplicationStateChanged(Qt::ApplicationState state);
 
 private:
+    void pollConnection();
+    void callConnection(const QString &method);
+    void applyConnectionState(const QString &vpnState);
     void runCommand(const QString &command, const QStringList &args = QStringList());
     void parseStatusOutput(const QByteArray &output);
     void parseVersionOutput(const QByteArray &output);
@@ -162,6 +167,10 @@ private:
     bool m_waitingForAuth;
     bool m_otherTailscale;
 
+    // ConnMan VPN connection state: idle, configuration, ready, disconnect, failure
+    QString m_vpnState;
+    bool m_vpnPollPending;
+
     // Runtime
     QTimer m_statusTimer;
     QProcess *m_currentProcess;
@@ -178,6 +187,9 @@ private:
     void processNextCommand();
 
     static const QString SAILSCALE_CTL_PATH;
+    static const QString CONNMAN_VPN_SERVICE;
+    static const QString CONNMAN_CONNECTION_PATH;
+    static const QString CONNMAN_CONNECTION_IFACE;
     static const int STATUS_POLL_INTERVAL_MS;
     static const int KEY_EXPIRY_WARNING_DAYS;
 };

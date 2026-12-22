@@ -8,3 +8,4 @@ mkdir ${HOME}/.local/share/sailscale
 whitelist ${HOME}/.local/share/sailscale
 private-bin sailscale-ctl
 private-bin sailscale-tailscale
+dbus-system.talk net.connman.vpn
