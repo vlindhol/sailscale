@@ -90,7 +90,7 @@ if [ -d vendor ]; then
     SAILSCALE_TAILSCALE_VERSION="${TS_VERSION}" cargo build --release --offline
 else
     echo "Fetching dependencies online..."
-    SAILSCALE_TAILSCALE_VERSION="${TS_VERSION}" cargo build --release
+    SAILSCALE_TAILSCALE_VERSION="${TS_VERSION}" cargo build --release -j1
 fi
 cd ..
 
