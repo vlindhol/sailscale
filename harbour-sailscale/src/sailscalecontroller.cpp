@@ -407,10 +407,11 @@ void SailscaleController::callConnection(const QString &method)
                      [this, method](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<> reply = *w;
         if (reply.isError()) {
+            const QString detail = reply.error().name() + QStringLiteral(": ") + reply.error().message();
             if (method == QStringLiteral("Connect")) {
-                setError(tr("Sailscale could not connect. Another Tailscale app can run on this device. Stop it and try again."));
+                setError(tr("Sailscale could not connect (%1). If another Tailscale app runs on this device, stop it.").arg(detail));
             } else {
-                setError(tr("Sailscale could not disconnect: %1").arg(reply.error().message()));
+                setError(tr("Sailscale could not disconnect (%1).").arg(detail));
             }
         }
         w->deleteLater();
