@@ -9,21 +9,38 @@
 #include <QJsonArray>
 #include <QDateTime>
 #include <QDebug>
+#include <QSettings>
+#include <QDBusConnection>
+#include <QDBusError>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
+#include <QDBusPendingReply>
 
 const QString SailscaleController::SAILSCALE_CTL_PATH = QStringLiteral("/usr/bin/sailscale-ctl");
+// The VPN as a ConnMan service. The path comes from Host and Domain in
+// vpn-plugin/sailscale.config. connman-vpnd does not allow Connect on its own
+// Connection objects, so Connect and Disconnect go through this service.
+const QString SailscaleController::CONNMAN_VPN_SERVICE = QStringLiteral("net.connman");
+const QString SailscaleController::CONNMAN_CONNECTION_PATH = QStringLiteral("/net/connman/service/vpn_tailscale_sailscale");
+const QString SailscaleController::CONNMAN_CONNECTION_IFACE = QStringLiteral("net.connman.Service");
 const int SailscaleController::STATUS_POLL_INTERVAL_MS = 2000;
 const int SailscaleController::KEY_EXPIRY_WARNING_DAYS = 7;
 
 SailscaleController::SailscaleController(QObject *parent)
     : QObject(parent)
+    , m_state(QStringLiteral("Stopped"))
     , m_online(false)
     , m_tun(false)
     , m_acceptRoutes(false)
     , m_magicDNS(true)  // Default on per spec
     , m_waitingForAuth(false)
     , m_otherTailscale(false)
+    , m_vpnState(QStringLiteral("idle"))
+    , m_vpnPollPending(false)
     , m_currentProcess(nullptr)
 {
+    m_loginServer = QSettings().value(QStringLiteral("loginServer")).toString();
+
     // Set up status polling
     QObject::connect(&m_statusTimer, &QTimer::timeout,
                      this, &SailscaleController::onStatusPollTimeout);
@@ -59,7 +76,9 @@ bool SailscaleController::isConnected() const
 bool SailscaleController::isConnecting() const
 {
     return m_state == QStringLiteral("Starting") ||
-           m_state == QStringLiteral("NeedsLogin");
+           m_state == QStringLiteral("NeedsLogin") ||
+           m_vpnState == QStringLiteral("configuration") ||
+           m_vpnState == QStringLiteral("association");
 }
 
 QString SailscaleController::ip() const
@@ -123,6 +142,7 @@ QString SailscaleController::version() const { return m_version; }
 QString SailscaleController::daemonVersion() const { return m_daemonVersion; }
 
 bool SailscaleController::otherTailscale() const { return m_otherTailscale; }
+QString SailscaleController::loginServer() const { return m_loginServer; }
 QString SailscaleController::lastError() const { return m_lastError; }
 
 // Public slots
@@ -134,13 +154,13 @@ void SailscaleController::connect()
         setError(tr("Another Tailscale app is running on this device. Stop it before you connect Sailscale."));
         return;
     }
-    runCommand(QStringLiteral("up"));
+    callConnection(QStringLiteral("Connect"));
 }
 
 void SailscaleController::disconnect()
 {
     clearError();
-    runCommand(QStringLiteral("down"));
+    callConnection(QStringLiteral("Disconnect"));
 }
 
 void SailscaleController::login()
@@ -148,7 +168,7 @@ void SailscaleController::login()
     clearError();
     m_waitingForAuth = true;
     emit authStateChanged();
-    runCommand(QStringLiteral("login"));
+    runCommand(QStringLiteral("login"), loginArgs());
 }
 
 void SailscaleController::logout(bool wipeKeys)
@@ -159,6 +179,23 @@ void SailscaleController::logout(bool wipeKeys)
         args << QStringLiteral("--keep-keys");
     }
     runCommand(QStringLiteral("logout"), args);
+}
+
+void SailscaleController::setLoginServer(const QString &url)
+{
+    QString server = url.trimmed();
+    while (server.endsWith(QLatin1Char('/'))) {
+        server.chop(1);
+    }
+    // Accept "headscale.example.com" and add the scheme.
+    if (!server.isEmpty() && !server.contains(QStringLiteral("://"))) {
+        server.prepend(QStringLiteral("https://"));
+    }
+    if (server == m_loginServer) return;
+
+    m_loginServer = server;
+    QSettings().setValue(QStringLiteral("loginServer"), m_loginServer);
+    emit loginServerChanged();
 }
 
 void SailscaleController::setExitNode(const QString &nodeId)
@@ -216,8 +253,7 @@ void SailscaleController::setHostname(const QString &name)
 
 void SailscaleController::refreshStatus()
 {
-    runCommand(QStringLiteral("conflict"));
-    runCommand(QStringLiteral("status"));
+    pollConnection();
 }
 
 void SailscaleController::refreshVersion()
@@ -230,7 +266,7 @@ void SailscaleController::reauthenticate()
     clearError();
     m_waitingForAuth = true;
     emit authStateChanged();
-    runCommand(QStringLiteral("login"));
+    runCommand(QStringLiteral("login"), loginArgs());
 }
 
 // Private slots
@@ -252,11 +288,16 @@ void SailscaleController::onProcessFinished(int exitCode, QProcess::ExitStatus e
     QByteArray errorOutput = process->readAllStandardError();
 
     if (exitStatus != QProcess::NormalExit || exitCode != 0) {
-        QString error = QString::fromUtf8(errorOutput).trimmed();
-        if (error.isEmpty()) {
-            error = tr("Command failed with exit code %1").arg(exitCode);
+        // The poll can fail while the daemon starts or stops. That is not an error.
+        const bool poll = m_currentCommand == QStringLiteral("status")
+                          || m_currentCommand == QStringLiteral("conflict");
+        if (!poll) {
+            QString error = QString::fromUtf8(errorOutput).trimmed();
+            if (error.isEmpty()) {
+                error = tr("Command failed with exit code %1").arg(exitCode);
+            }
+            setError(error);
         }
-        setError(error);
     } else {
         // Parse successful output
         if (m_currentCommand == QStringLiteral("status")) {
@@ -337,6 +378,84 @@ void SailscaleController::onApplicationStateChanged(Qt::ApplicationState state)
 
 // Private methods
 
+void SailscaleController::pollConnection()
+{
+    if (m_vpnPollPending) return;
+    m_vpnPollPending = true;
+
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        CONNMAN_VPN_SERVICE, CONNMAN_CONNECTION_PATH,
+        CONNMAN_CONNECTION_IFACE, QStringLiteral("GetProperties"));
+    auto *watcher = new QDBusPendingCallWatcher(
+        QDBusConnection::systemBus().asyncCall(msg), this);
+    QObject::connect(watcher, &QDBusPendingCallWatcher::finished, this,
+                     [this](QDBusPendingCallWatcher *w) {
+        QDBusPendingReply<QVariantMap> reply = *w;
+        m_vpnPollPending = false;
+        // No connection (error) means that Sailscale is not set up. Treat it as idle.
+        applyConnectionState(reply.isError()
+            ? QStringLiteral("idle")
+            : reply.value().value(QStringLiteral("State")).toString());
+        w->deleteLater();
+    });
+}
+
+void SailscaleController::callConnection(const QString &method)
+{
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        CONNMAN_VPN_SERVICE, CONNMAN_CONNECTION_PATH,
+        CONNMAN_CONNECTION_IFACE, method);
+    auto *watcher = new QDBusPendingCallWatcher(
+        QDBusConnection::systemBus().asyncCall(msg), this);
+    QObject::connect(watcher, &QDBusPendingCallWatcher::finished, this,
+                     [this, method](QDBusPendingCallWatcher *w) {
+        QDBusPendingReply<> reply = *w;
+        // Connect can wait for the login and then time out. The state shows the result.
+        if (reply.isError() && reply.error().type() != QDBusError::NoReply) {
+            const QString detail = reply.error().name() + QStringLiteral(": ") + reply.error().message();
+            if (method == QStringLiteral("Connect")) {
+                setError(tr("Sailscale could not connect (%1). If another Tailscale app runs on this device, stop it.").arg(detail));
+            } else {
+                setError(tr("Sailscale could not disconnect (%1).").arg(detail));
+            }
+        }
+        w->deleteLater();
+        pollConnection();
+    });
+}
+
+void SailscaleController::applyConnectionState(const QString &vpnState)
+{
+    const bool active = vpnState == QStringLiteral("configuration")
+                        || vpnState == QStringLiteral("association")
+                        || vpnState == QStringLiteral("ready")
+                        || vpnState == QStringLiteral("online");
+    const bool changed = vpnState != m_vpnState;
+    m_vpnState = vpnState;
+
+    if (changed && vpnState == QStringLiteral("failure")) {
+        setError(tr("Sailscale could not connect. Another Tailscale app can run on this device. Stop it and try again."));
+    }
+
+    if (active) {
+        runCommand(QStringLiteral("status"));
+        return;
+    }
+
+    // The daemon does not run. Skip the status poll: it can only fail.
+    if (m_state != QStringLiteral("Stopped") || !m_tailscaleIPs.isEmpty()) {
+        m_state = QStringLiteral("Stopped");
+        m_tailscaleIPs.clear();
+        m_online = false;
+        m_peers.clear();
+        emit peersChanged(m_peers);
+        emit statusChanged();
+    } else if (changed) {
+        emit statusChanged();
+    }
+    runCommand(QStringLiteral("conflict"));
+}
+
 void SailscaleController::runCommand(const QString &command, const QStringList &args)
 {
     // Queue command if one is running
@@ -357,7 +476,7 @@ void SailscaleController::runCommand(const QString &command, const QStringList &
     m_currentCommand = command;
     m_currentArgs = args;
 
-    QObject::connect(m_currentProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+    QObject::connect(m_currentProcess, static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished),
                      this, &SailscaleController::onProcessFinished);
     QObject::connect(m_currentProcess, &QProcess::errorOccurred,
                      this, &SailscaleController::onProcessError);
@@ -473,6 +592,15 @@ void SailscaleController::setError(const QString &error)
 {
     m_lastError = error;
     emit errorOccurred(error);
+}
+
+QStringList SailscaleController::loginArgs() const
+{
+    QStringList args;
+    if (!m_loginServer.isEmpty()) {
+        args << QStringLiteral("--login-server") << m_loginServer;
+    }
+    return args;
 }
 
 void SailscaleController::clearError()

@@ -29,7 +29,7 @@ flowchart LR
 
 - `harbour-sailscale` is the standalone Silica app. It runs `sailscale-ctl`
   commands (up, down, login, logout, set, status, version) and parses their JSON
-  output to display status, peers, and settings. It polls status every 2 seconds.
+  output to display status, peers, and settings. It polls the ConnMan connection state every 2 seconds, and the daemon status only while the connection is active.
 - `sailscale.so` is a supervisor + status relay loaded by `connman-vpnd`: it
   spawns `tailscaled` on connect and polls its state via `sailscale-ctl status`
   (the stable contract), mirroring it into connman's provider state so the OS

@@ -10,81 +10,64 @@ import Nemo.DBus 2.0
 Page {
     id: root
 
+    // ConnMan service state: idle, association, configuration, ready, online, disconnect, failure
     property string vpnState: "idle"
     property string tailscaleIP: ""
-    property var peers: []
+    property bool serviceFound: false
     property bool busy: false
-    property bool otherTailscale: false
+    property bool connectFailed: false
+    property bool checkAfterRefresh: false
+
+    readonly property bool active: vpnState === "ready" || vpnState === "online"
+                                   || vpnState === "configuration" || vpnState === "association"
+
+    function applyProperties(props) {
+        serviceFound = true
+        vpnState = props["State"] || "idle"
+        tailscaleIP = (props["IPv4"] && props["IPv4"]["Address"]) ? props["IPv4"]["Address"] : ""
+        if (checkAfterRefresh) {
+            checkAfterRefresh = false
+            connectFailed = !active
+        }
+    }
+
+    function serviceMissing() {
+        serviceFound = false
+        vpnState = "idle"
+        tailscaleIP = ""
+    }
 
     function refreshStatus() {
-        statusProcess.start("/usr/bin/sailscale-ctl", ["status"])
-        conflictProcess.start("/usr/bin/sailscale-ctl", ["conflict"])
+        connmanService.call("GetProperties", [], applyProperties, serviceMissing)
     }
 
-    function parseStatus(output) {
-        try {
-            var status = JSON.parse(output)
-            vpnState = status.state || "idle"
-            if (status.tailscaleIPs && status.tailscaleIPs.length > 0) {
-                tailscaleIP = status.tailscaleIPs[0]
-            } else {
-                tailscaleIP = ""
-            }
-            if (status.peers) {
-                peers = status.peers
-            } else {
-                peers = []
-            }
-        } catch (e) {
-            vpnState = "idle"
-            tailscaleIP = ""
-            peers = []
+    function toggleConnection() {
+        busy = true
+        connectFailed = false
+        var done = function() {
+            busy = false
+            refreshStatus()
         }
-    }
-
-    // Poll status via sailscale-ctl
-    Process {
-        id: statusProcess
-        onFinished: {
-            if (exitCode === 0) {
-                parseStatus(readAllStandardOutput())
-            }
+        // Connect can wait for the login and then time out. Check the state afterwards.
+        var failed = function() {
+            checkAfterRefresh = true
+            done()
         }
+        connmanService.call(active ? "Disconnect" : "Connect", [], done, failed)
     }
 
-    // Another Tailscale on the device blocks connecting (see the VPN plugin)
-    Process {
-        id: conflictProcess
-        onFinished: {
-            try {
-                otherTailscale = exitCode === 0
-                        && JSON.parse(readAllStandardOutput()).otherTailscale === true
-            } catch (e) {
-                otherTailscale = false
-            }
-        }
-    }
-
-    // ConnMan VPN D-Bus interface for connect/disconnect
+    // The VPN as a ConnMan service. The path comes from Host and Domain in
+    // vpn-plugin/sailscale.config. connman-vpnd does not allow Connect on its own
+    // Connection objects, so Connect and Disconnect go through this service.
     DBusInterface {
-        id: connmanVPN
-        bus: DBus.SystemBus
-        service: "net.connman.vpn"
-        path: "/net/connman/vpn/connection/sailscale"
-        iface: "net.connman.vpn.Connection"
-    }
-
-    // ConnMan Manager for finding the sailscale connection
-    DBusInterface {
-        id: connmanManager
+        id: connmanService
         bus: DBus.SystemBus
         service: "net.connman"
-        iface: "net.connman.Manager"
-        path: "/"
+        path: "/net/connman/service/vpn_tailscale_sailscale"
+        iface: "net.connman.Service"
     }
 
     Timer {
-        id: pollTimer
         interval: 5000
         running: Qt.application.active
         repeat: true
@@ -92,8 +75,6 @@ Page {
         triggeredOnStart: true
         onTriggered: refreshStatus()
     }
-
-    Component.onCompleted: refreshStatus()
 
     SilicaFlickable {
         anchors.fill: parent
@@ -125,10 +106,13 @@ Page {
             DetailItem {
                 label: qsTr("State")
                 value: {
+                    if (!serviceFound) return qsTr("Not set up")
                     switch (vpnState) {
-                    case "Running": return qsTr("Connected")
-                    case "Starting": return qsTr("Connecting")
-                    case "NeedsLogin": return qsTr("Login required")
+                    case "ready":
+                    case "online": return qsTr("Connected")
+                    case "association":
+                    case "configuration": return qsTr("Connecting")
+                    case "failure": return qsTr("Connection failed")
                     default: return qsTr("Disconnected")
                     }
                 }
@@ -136,64 +120,29 @@ Page {
 
             DetailItem {
                 label: qsTr("IP address")
-                value: tailscaleIP || qsTr("—")
+                value: tailscaleIP
                 visible: tailscaleIP !== ""
             }
 
             Label {
-                visible: otherTailscale && vpnState !== "Running"
+                visible: vpnState === "failure" || connectFailed
                 width: parent.width - 2 * Theme.horizontalPageMargin
                 x: Theme.horizontalPageMargin
-                text: qsTr("Another Tailscale app is running on this device. Stop it before you connect Sailscale.")
+                text: qsTr("Sailscale could not connect. Another Tailscale app can run on this device. Stop it and try again.")
                 color: Theme.errorColor
                 wrapMode: Text.Wrap
                 font.pixelSize: Theme.fontSizeSmall
             }
 
-            // Connect/Disconnect button
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: {
                     if (busy) return qsTr("…")
-                    if (vpnState === "Running") return qsTr("Disconnect")
+                    if (active) return qsTr("Disconnect")
                     return qsTr("Connect")
                 }
-                enabled: !busy && (vpnState === "Running" || !otherTailscale)
-                onClicked: {
-                    busy = true
-                    if (vpnState === "Running") {
-                        connmanVPN.call("Disconnect", [], function() {
-                            busy = false
-                            refreshStatus()
-                        }, function(error) {
-                            busy = false
-                            refreshStatus()
-                        })
-                    } else {
-                        connmanVPN.call("Connect", [], function() {
-                            busy = false
-                            refreshStatus()
-                        }, function(error) {
-                            busy = false
-                            refreshStatus()
-                        })
-                    }
-                }
-            }
-
-            // Peers section
-            SectionHeader {
-                text: qsTr("Peers")
-                visible: peers.length > 0
-            }
-
-            Repeater {
-                model: peers
-
-                DetailItem {
-                    label: modelData.hostName || modelData.dnsName || qsTr("Peer")
-                    value: (modelData.tailscaleIPs && modelData.tailscaleIPs[0]) || ""
-                }
+                enabled: !busy && serviceFound
+                onClicked: toggleConnection()
             }
 
             // Link to full app

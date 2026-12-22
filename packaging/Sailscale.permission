@@ -1,0 +1,11 @@
+# -*- mode: sh -*-
+# x-sailjail-translation-catalog =
+# x-sailjail-translation-key-description =
+# x-sailjail-description = Control the Sailscale VPN
+# x-sailjail-translation-key-long-description =
+# x-sailjail-long-description = Run the Sailscale control tool and use its connection to the Tailscale daemon.
+mkdir ${HOME}/.local/share/sailscale
+whitelist ${HOME}/.local/share/sailscale
+private-bin sailscale-ctl
+private-bin sailscale-tailscale
+dbus-system.talk net.connman

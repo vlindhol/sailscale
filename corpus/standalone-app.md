@@ -13,7 +13,7 @@ commands and parsing their JSON output.
 | Screen | Purpose |
 |--------|---------|
 | Home | Online state, IP (100.x), key expiry countdown, self status, peer list |
-| Login | Auth URL and QR code; waits for browser approval, then transitions to connected |
+| Login | Control server field (empty means Tailscale), then Log in; shows the auth URL and QR code; waits for browser approval, then transitions to connected |
 | Settings | Hostname, exit node picker, accept-routes toggle, MagicDNS toggle, logout |
 | Advanced | Version info, network diagnostics, placeholders for deferred server features |
 | Cover | Quick status view on the Sailfish home screen with connect/disconnect actions |
@@ -32,12 +32,39 @@ commands and parsing their JSON output.
 - Roaming and network changes re-establish the tunnel silently; the status shows
   "reconnecting" without user action.
 
+## Control server
+
+The user can log in to a Headscale server or another control server instead of
+Tailscale. The Login page and the Settings page have a "Control server" field. The
+app saves the value (empty means the default Tailscale server). A value without a
+scheme gets `https://`. The app passes the value to `sailscale-ctl login
+--login-server`. The server applies at login only. To change it for a registered
+node, log out first.
+
 ## Communication
 
-The app polls `sailscale-ctl status` every 2 seconds to stay current. Settings
-changes call `sailscale-ctl set` with the relevant flags. The app never talks to
-the LocalAPI directly — all Tailscale logic is delegated through `sailscale-ctl`
-to the bundled CLI and `tailscaled`.
+The app reads the connection state from ConnMan (`net.connman`, service
+`vpn_tailscale_sailscale`) every 2 seconds. This costs one D-Bus call and needs no daemon.
+
+- **Idle** (the user did not connect): the app shows "Disconnected". It does not run
+  `sailscale-ctl status`, because no `tailscaled` runs and the call can only fail.
+  It runs `sailscale-ctl conflict` to find out if another Tailscale blocks Connect.
+- **Connecting or connected**: the app also polls `sailscale-ctl status` for peers, the
+  IP, the login state, and key expiry.
+- **Connect and Disconnect** call `Connect` and `Disconnect` on the ConnMan
+  service (`net.connman.Service`). The plugin starts and stops `tailscaled`. The app cannot start the
+  daemon itself.
+- **Failed polls** are not errors. Only a failed user action (connect, login, set)
+  shows an error. The same error text shows one notification only.
+
+Settings changes call `sailscale-ctl set` with the relevant flags. The app never talks
+to the LocalAPI directly. All Tailscale logic goes through `sailscale-ctl` to the
+bundled CLI and `tailscaled`.
+
+The app runs in a sailjail sandbox. `packaging/Sailscale.permission` allows
+`sailscale-ctl`, `sailscale-tailscale`, the socket directory, and D-Bus calls to
+`net.connman`. The app has the `privileged` group (all Silica apps get it from
+the booster). ConnMan needs this group for `Connect` and `Disconnect`.
 
 ## Out of scope
 

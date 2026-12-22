@@ -20,17 +20,25 @@ configuration.
 
 ## Business rules
 
-- Status is read by running `sailscale-ctl status` and parsing its JSON
-  output. The Settings page polls every 5 seconds while visible.
-- When another Tailscale app runs on the device (`sailscale-ctl conflict`),
-  the page shows a warning and Connect is disabled until it stops.
-- Connect/Disconnect calls the ConnMan VPN D-Bus interface
-  (`net.connman.vpn.Connection` on `/net/connman/vpn/connection/sailscale`).
-- The status shown matches the standalone app and the connectivity UI: they all
-  read from the same source (`tailscaled` via `sailscale-ctl status`).
-- The "Open Sailscale" link launches the standalone app via a `sailscale://` URL.
+- The page reads the VPN as a ConnMan service: `net.connman` at
+  `/net/connman/service/vpn_tailscale_sailscale` (the name comes from `Host` and
+  `Domain` in `vpn-plugin/sailscale.config`). It polls `Service.GetProperties` every
+  5 seconds while visible.
+- The page shows the service state (`ready` or `online` is connected; `association` or
+  `configuration` is connecting; `failure`; `idle`) and the `IPv4` address. It does
+  not run `sailscale-ctl`: QML on Sailfish OS cannot start processes.
+- Connect/Disconnect calls `net.connman.Service` on that path. `connman-vpnd` refuses
+  `Connect` on its own `net.connman.vpn.Connection` objects, even for root.
+  Connect can wait for the login and then time out, so the page checks the state
+  after the call.
+- If the connection fails, or ConnMan refuses the connect call, the page shows a message. A
+  failure can mean that login is needed or that another Tailscale app runs on the
+  device (see the conflict rule in `connman-vpn-plugin.md`).
+- If no connection exists, the page shows "Not set up" and disables Connect.
+- Peers, login, and exit nodes are only in the standalone app. The page links to it
+  with a `sailscale://` URL.
 
 ## Boundary rule
 
-The Settings page owns no Tailscale logic. It is a thin view over `sailscale-ctl`
-status output and ConnMan's D-Bus API.
+The Settings page owns no Tailscale logic. It is a thin view over ConnMan's VPN
+D-Bus API.

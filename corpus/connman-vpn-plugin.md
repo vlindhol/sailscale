@@ -17,6 +17,17 @@ VPN provider in the Sailfish OS networking stack. It is loaded into `connman-vpn
 
 ## Business rules
 
+- `tailscaled` runs as root. It needs `CAP_NET_ADMIN` for the tun device and the
+  routes. On this platform the groups `net_admin` and `inet` do not give a normal user
+  that capability: the daemon started as the device owner, had no capabilities, and
+  failed with `tstun.New: operation not permitted`. The plugin config
+  `/etc/connman/vpn-plugin/sailscale.conf` uses the section `[DACPrivileges]` (any
+  other section name is ignored) with `User = root`.
+- The plugin creates the state directory in the home of the device owner (UID 100000)
+  and gives it to the owner. After tailscaled answers, the plugin runs
+  `sailscale-ctl set --operator=<owner>`. Then the app and `sailscale-ctl` (they run as
+  the owner) can change settings and log in. tailscaled runs as root, so it accepts
+  only root or its operator for changes.
 - Provider identity is `sailscale`; the provider provisioning `.config` uses
   `Type = sailscale`, which must match the name passed to `vpn_register()`.
 - Tailscale owns its own tun and route table; the plugin sets `VPN_FLAG_NO_TUN`
@@ -35,6 +46,9 @@ VPN provider in the Sailfish OS networking stack. It is loaded into `connman-vpn
   private ConnMan source-tree include.
 - Connect/disconnect maps: ConnMan → plugin `connect()`/`disconnect()` →
   `tailscaled` up/down.
+- Clients start and stop the VPN with `Connect` and `Disconnect` on the ConnMan
+  service (`net.connman.Service`, path `/net/connman/service/vpn_tailscale_sailscale`).
+  `connman-vpnd` refuses these calls on its own `Connection` objects.
 - Tailscale's state is mirrored into `Connection.State` (`idle` → `ready`/
   `failure`), so the OS reflects status and can auto-connect on network change
   or roaming.
