@@ -11,15 +11,18 @@
 #include <QDebug>
 #include <QSettings>
 #include <QDBusConnection>
+#include <QDBusError>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDBusPendingReply>
 
 const QString SailscaleController::SAILSCALE_CTL_PATH = QStringLiteral("/usr/bin/sailscale-ctl");
-// The path comes from Host and Domain in vpn-plugin/sailscale.config.
-const QString SailscaleController::CONNMAN_VPN_SERVICE = QStringLiteral("net.connman.vpn");
-const QString SailscaleController::CONNMAN_CONNECTION_PATH = QStringLiteral("/net/connman/vpn/connection/tailscale_sailscale");
-const QString SailscaleController::CONNMAN_CONNECTION_IFACE = QStringLiteral("net.connman.vpn.Connection");
+// The VPN as a ConnMan service. The path comes from Host and Domain in
+// vpn-plugin/sailscale.config. connman-vpnd does not allow Connect on its own
+// Connection objects, so Connect and Disconnect go through this service.
+const QString SailscaleController::CONNMAN_VPN_SERVICE = QStringLiteral("net.connman");
+const QString SailscaleController::CONNMAN_CONNECTION_PATH = QStringLiteral("/net/connman/service/vpn_tailscale_sailscale");
+const QString SailscaleController::CONNMAN_CONNECTION_IFACE = QStringLiteral("net.connman.Service");
 const int SailscaleController::STATUS_POLL_INTERVAL_MS = 2000;
 const int SailscaleController::KEY_EXPIRY_WARNING_DAYS = 7;
 
@@ -74,7 +77,8 @@ bool SailscaleController::isConnecting() const
 {
     return m_state == QStringLiteral("Starting") ||
            m_state == QStringLiteral("NeedsLogin") ||
-           m_vpnState == QStringLiteral("configuration");
+           m_vpnState == QStringLiteral("configuration") ||
+           m_vpnState == QStringLiteral("association");
 }
 
 QString SailscaleController::ip() const
@@ -406,7 +410,8 @@ void SailscaleController::callConnection(const QString &method)
     QObject::connect(watcher, &QDBusPendingCallWatcher::finished, this,
                      [this, method](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<> reply = *w;
-        if (reply.isError()) {
+        // Connect can wait for the login and then time out. The state shows the result.
+        if (reply.isError() && reply.error().type() != QDBusError::NoReply) {
             const QString detail = reply.error().name() + QStringLiteral(": ") + reply.error().message();
             if (method == QStringLiteral("Connect")) {
                 setError(tr("Sailscale could not connect (%1). If another Tailscale app runs on this device, stop it.").arg(detail));
@@ -422,7 +427,9 @@ void SailscaleController::callConnection(const QString &method)
 void SailscaleController::applyConnectionState(const QString &vpnState)
 {
     const bool active = vpnState == QStringLiteral("configuration")
-                        || vpnState == QStringLiteral("ready");
+                        || vpnState == QStringLiteral("association")
+                        || vpnState == QStringLiteral("ready")
+                        || vpnState == QStringLiteral("online");
     const bool changed = vpnState != m_vpnState;
     m_vpnState = vpnState;
 

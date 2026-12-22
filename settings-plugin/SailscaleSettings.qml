@@ -10,32 +10,35 @@ import Nemo.DBus 2.0
 Page {
     id: root
 
-    // ConnMan VPN connection state: idle, configuration, ready, disconnect, failure
+    // ConnMan service state: idle, association, configuration, ready, online, disconnect, failure
     property string vpnState: "idle"
     property string tailscaleIP: ""
-    property string connectionPath: ""
+    property bool serviceFound: false
     property bool busy: false
     property bool connectFailed: false
+    property bool checkAfterRefresh: false
 
-    function applyConnections(connections) {
-        connectionPath = ""
-        vpnState = "idle"
-        tailscaleIP = ""
-        for (var i = 0; i < connections.length; i++) {
-            var props = connections[i][1]
-            if (props && props["Type"] === "sailscale") {
-                connectionPath = connections[i][0]
-                vpnState = props["State"] || "idle"
-                if (props["IPv4"] && props["IPv4"]["Address"]) {
-                    tailscaleIP = props["IPv4"]["Address"]
-                }
-                return
-            }
+    readonly property bool active: vpnState === "ready" || vpnState === "online"
+                                   || vpnState === "configuration" || vpnState === "association"
+
+    function applyProperties(props) {
+        serviceFound = true
+        vpnState = props["State"] || "idle"
+        tailscaleIP = (props["IPv4"] && props["IPv4"]["Address"]) ? props["IPv4"]["Address"] : ""
+        if (checkAfterRefresh) {
+            checkAfterRefresh = false
+            connectFailed = !active
         }
     }
 
+    function serviceMissing() {
+        serviceFound = false
+        vpnState = "idle"
+        tailscaleIP = ""
+    }
+
     function refreshStatus() {
-        connmanManager.call("GetConnections", [], applyConnections, function() {})
+        connmanService.call("GetProperties", [], applyProperties, serviceMissing)
     }
 
     function toggleConnection() {
@@ -45,30 +48,23 @@ Page {
             busy = false
             refreshStatus()
         }
+        // Connect can wait for the login and then time out. Check the state afterwards.
         var failed = function() {
-            connectFailed = true
+            checkAfterRefresh = true
             done()
         }
-        var active = vpnState === "ready" || vpnState === "configuration"
-        connmanVPN.call(active ? "Disconnect" : "Connect", [], done, failed)
+        connmanService.call(active ? "Disconnect" : "Connect", [], done, failed)
     }
 
-    // ConnMan VPN D-Bus interface for connect/disconnect
+    // The VPN as a ConnMan service. The path comes from Host and Domain in
+    // vpn-plugin/sailscale.config. connman-vpnd does not allow Connect on its own
+    // Connection objects, so Connect and Disconnect go through this service.
     DBusInterface {
-        id: connmanVPN
+        id: connmanService
         bus: DBus.SystemBus
-        service: "net.connman.vpn"
-        path: root.connectionPath
-        iface: "net.connman.vpn.Connection"
-    }
-
-    // ConnMan VPN manager, used to find the sailscale connection
-    DBusInterface {
-        id: connmanManager
-        bus: DBus.SystemBus
-        service: "net.connman.vpn"
-        path: "/"
-        iface: "net.connman.vpn.Manager"
+        service: "net.connman"
+        path: "/net/connman/service/vpn_tailscale_sailscale"
+        iface: "net.connman.Service"
     }
 
     Timer {
@@ -110,9 +106,11 @@ Page {
             DetailItem {
                 label: qsTr("State")
                 value: {
-                    if (connectionPath === "") return qsTr("Not set up")
+                    if (!serviceFound) return qsTr("Not set up")
                     switch (vpnState) {
-                    case "ready": return qsTr("Connected")
+                    case "ready":
+                    case "online": return qsTr("Connected")
+                    case "association":
                     case "configuration": return qsTr("Connecting")
                     case "failure": return qsTr("Connection failed")
                     default: return qsTr("Disconnected")
@@ -140,10 +138,10 @@ Page {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: {
                     if (busy) return qsTr("…")
-                    if (vpnState === "ready" || vpnState === "configuration") return qsTr("Disconnect")
+                    if (active) return qsTr("Disconnect")
                     return qsTr("Connect")
                 }
-                enabled: !busy && connectionPath !== ""
+                enabled: !busy && serviceFound
                 onClicked: toggleConnection()
             }
 

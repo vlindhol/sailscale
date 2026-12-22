@@ -35,6 +35,9 @@ VPN provider in the Sailfish OS networking stack. It is loaded into `connman-vpn
   private ConnMan source-tree include.
 - Connect/disconnect maps: ConnMan → plugin `connect()`/`disconnect()` →
   `tailscaled` up/down.
+- Clients start and stop the VPN with `Connect` and `Disconnect` on the ConnMan
+  service (`net.connman.Service`, path `/net/connman/service/vpn_tailscale_sailscale`).
+  `connman-vpnd` refuses these calls on its own `Connection` objects.
 - Tailscale's state is mirrored into `Connection.State` (`idle` → `ready`/
   `failure`), so the OS reflects status and can auto-connect on network change
   or roaming.

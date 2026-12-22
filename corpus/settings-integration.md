@@ -20,13 +20,17 @@ configuration.
 
 ## Business rules
 
-- The page finds the Sailscale connection by asking `net.connman.vpn`
-  (`Manager.GetConnections`) for the connection of `Type` `sailscale`. It polls every
-  5 seconds while visible. It does not use a fixed D-Bus path.
-- The page shows the ConnMan state (`ready`, `configuration`, `failure`, `idle`) and
-  the `IPv4` address. It does not run `sailscale-ctl`: QML on Sailfish OS cannot
-  start processes.
-- Connect/Disconnect calls `net.connman.vpn.Connection` on the path that it found.
+- The page reads the VPN as a ConnMan service: `net.connman` at
+  `/net/connman/service/vpn_tailscale_sailscale` (the name comes from `Host` and
+  `Domain` in `vpn-plugin/sailscale.config`). It polls `Service.GetProperties` every
+  5 seconds while visible.
+- The page shows the service state (`ready` or `online` is connected; `association` or
+  `configuration` is connecting; `failure`; `idle`) and the `IPv4` address. It does
+  not run `sailscale-ctl`: QML on Sailfish OS cannot start processes.
+- Connect/Disconnect calls `net.connman.Service` on that path. `connman-vpnd` refuses
+  `Connect` on its own `net.connman.vpn.Connection` objects, even for root.
+  Connect can wait for the login and then time out, so the page checks the state
+  after the call.
 - If the connection fails, or ConnMan refuses the connect call, the page shows a message. A
   failure can mean that login is needed or that another Tailscale app runs on the
   device (see the conflict rule in `connman-vpn-plugin.md`).

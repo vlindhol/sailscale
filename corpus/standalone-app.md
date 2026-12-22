@@ -43,8 +43,8 @@ node, log out first.
 
 ## Communication
 
-The app reads the connection state from ConnMan (`net.connman.vpn`, connection
-`tailscale_sailscale`) every 2 seconds. This costs one D-Bus call and needs no daemon.
+The app reads the connection state from ConnMan (`net.connman`, service
+`vpn_tailscale_sailscale`) every 2 seconds. This costs one D-Bus call and needs no daemon.
 
 - **Idle** (the user did not connect): the app shows "Disconnected". It does not run
   `sailscale-ctl status`, because no `tailscaled` runs and the call can only fail.
@@ -52,7 +52,7 @@ The app reads the connection state from ConnMan (`net.connman.vpn`, connection
 - **Connecting or connected**: the app also polls `sailscale-ctl status` for peers, the
   IP, the login state, and key expiry.
 - **Connect and Disconnect** call `Connect` and `Disconnect` on the ConnMan
-  connection. The plugin starts and stops `tailscaled`. The app cannot start the
+  service (`net.connman.Service`). The plugin starts and stops `tailscaled`. The app cannot start the
   daemon itself.
 - **Failed polls** are not errors. Only a failed user action (connect, login, set)
   shows an error. The same error text shows one notification only.
@@ -63,7 +63,7 @@ bundled CLI and `tailscaled`.
 
 The app runs in a sailjail sandbox. `packaging/Sailscale.permission` allows
 `sailscale-ctl`, `sailscale-tailscale`, the socket directory, and D-Bus calls to
-`net.connman.vpn`. The app has the `privileged` group (all Silica apps get it from
+`net.connman`. The app has the `privileged` group (all Silica apps get it from
 the booster). ConnMan needs this group for `Connect` and `Disconnect`.
 
 ## Out of scope
