@@ -15,7 +15,8 @@
 
 const QString SailscaleController::SAILSCALE_CTL_PATH = QStringLiteral("/usr/bin/sailscale-ctl");
 // The VPN as a ConnMan service. The path comes from Host and Domain in
-// vpn-plugin/sailscale.config. connman-vpnd does not allow Connect on its own
+// vpn-plugin/sailscale.config (ci/check-connman-path.sh makes sure that they
+// agree). connman-vpnd does not allow Connect on its own
 // Connection objects, so Connect and Disconnect go through this service.
 const QString SailscaleController::CONNMAN_VPN_SERVICE = QStringLiteral("net.connman");
 const QString SailscaleController::CONNMAN_CONNECTION_PATH = QStringLiteral("/net/connman/service/vpn_tailscale_sailscale");

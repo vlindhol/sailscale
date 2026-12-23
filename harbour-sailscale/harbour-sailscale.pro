@@ -36,8 +36,6 @@ DISTFILES += \
     qml/components/RouteList.qml \
     qml/components/QRCodeImage.qml \
     qml/lib/qrcode.js \
-    rpm/harbour-sailscale.spec \
-    rpm/harbour-sailscale.yaml \
     harbour-sailscale.desktop
 
 

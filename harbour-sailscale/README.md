@@ -12,17 +12,19 @@ A Silica QML app for Sailfish OS that provides a native UI for Sailscale.
 
 ## Building
 
-Build with the Sailfish SDK:
+The app is part of the `sailscale` RPM. `rpm/sailscale.spec` in the repository
+root builds it with qmake. Build the RPM from the repository root with the
+Sailfish SDK:
 
 ```bash
 mb2 --target SailfishOS-5.0.0.21-aarch64 build
 ```
 
-Or use the coderus/github-sfos-build GitHub Action.
+CI builds the RPM with the coderus/github-sfos-build GitHub Action.
 
 ## Dependencies
 
-- `sailscale` package (provides `sailscale-ctl` and `tailscaled`)
+- `sailscale-ctl` and `tailscaled`, from the same RPM
 - `sailfishsilica-qt5`
 
 ## Architecture
@@ -51,8 +53,6 @@ harbour-sailscale
 │       ├── PeerDelegate.qml     # Single peer list item
 │       ├── ExitNodePicker.qml   # Exit node selection
 │       └── RouteList.qml        # Advertised routes display
-└── rpm/
-    └── harbour-sailscale.spec   # RPM packaging
 ```
 
 ## Communication with sailscale-ctl

@@ -30,6 +30,10 @@ VPN provider in the Sailfish OS networking stack. It is loaded into `connman-vpn
   only root or its operator for changes.
 - Provider identity is `sailscale`; the provider provisioning `.config` uses
   `Type = sailscale`, which must match the name passed to `vpn_register()`.
+- `Host` and `Domain` in the provisioning `.config` have no meaning for
+  Tailscale. But ConnMan makes the service path from them
+  (`vpn_<Host>_<Domain>`), and the app and the Settings page use this path.
+  CI (`ci/check-connman-path.sh`) fails if the values and the path do not agree.
 - Tailscale owns its own tun and route table; the plugin sets `VPN_FLAG_NO_TUN`
   so connman-vpnd never creates or hands off a tun device. It runs a daemon
   (`tailscaled`), so `VPN_FLAG_NO_DAEMON` is intentionally not set.
