@@ -30,7 +30,6 @@ private:
     void showNotification(const QString &summary, const QString &body,
                           const QString &category = QString());
 
-    QString m_lastError;
 };
 
 #endif // NOTIFICATIONMANAGER_H

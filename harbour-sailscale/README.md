@@ -31,10 +31,11 @@ Or use the coderus/github-sfos-build GitHub Action.
 harbour-sailscale
 ├── src/
 │   ├── main.cpp                 # App entry point
-│   ├── sailscalecontroller.*    # Backend: runs sailscale-ctl, parses JSON
+│   ├── appstate.*               # App state, events, and the rules (reduce)
+│   ├── sailscalecontroller.*    # I/O: ConnMan D-Bus and sailscale-ctl
 │   ├── peermodel.*              # QAbstractListModel for peers
-│   ├── statusmodel.*            # Status aggregation (thin wrapper)
 │   └── notificationmanager.*    # Sailfish notification integration
+├── tests/                       # Unit tests for appstate
 ├── qml/
 │   ├── harbour-sailscale.qml    # ApplicationWindow
 │   ├── pages/

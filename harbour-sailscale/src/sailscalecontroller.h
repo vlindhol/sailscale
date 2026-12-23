@@ -1,9 +1,11 @@
 /*
  * SailscaleController - Backend interface to sailscale-ctl
  *
- * Reads the connection state from the ConnMan VPN service, and starts and stops
- * the connection through it. Runs sailscale-ctl commands and parses their JSON
- * output. Polls the daemon status only while the connection is active.
+ * Keeps the AppState and gives it to QML. Each user action, ConnMan state and
+ * command result becomes an Event. reduce() (appstate.h) gives the new state
+ * and the effects. This class only does the I/O: it reads the connection state
+ * from the ConnMan VPN service, starts and stops the connection through it,
+ * and runs sailscale-ctl commands.
  */
 
 #ifndef SAILSCALECONTROLLER_H
@@ -16,89 +18,89 @@
 #include <QTimer>
 #include <QProcess>
 #include <QGuiApplication>
-#include <QDBusPendingCallWatcher>
+
+#include "appstate.h"
 
 class SailscaleController : public QObject
 {
     Q_OBJECT
 
     // Connection state
-    Q_PROPERTY(QString state READ state NOTIFY statusChanged)
-    Q_PROPERTY(bool connected READ isConnected NOTIFY statusChanged)
-    Q_PROPERTY(bool connecting READ isConnecting NOTIFY statusChanged)
-    Q_PROPERTY(QString ip READ ip NOTIFY statusChanged)
-    Q_PROPERTY(QStringList tailscaleIPs READ tailscaleIPs NOTIFY statusChanged)
+    Q_PROPERTY(QString state READ state NOTIFY stateChanged)
+    Q_PROPERTY(bool connected READ isConnected NOTIFY stateChanged)
+    Q_PROPERTY(bool connecting READ isConnecting NOTIFY stateChanged)
+    Q_PROPERTY(QString ip READ ip NOTIFY stateChanged)
+    Q_PROPERTY(QStringList tailscaleIPs READ tailscaleIPs NOTIFY stateChanged)
 
     // Self info
-    Q_PROPERTY(QString hostname READ hostname NOTIFY statusChanged)
-    Q_PROPERTY(QString dnsName READ dnsName NOTIFY statusChanged)
-    Q_PROPERTY(bool online READ isOnline NOTIFY statusChanged)
+    Q_PROPERTY(QString hostname READ hostname NOTIFY stateChanged)
+    Q_PROPERTY(QString dnsName READ dnsName NOTIFY stateChanged)
+    Q_PROPERTY(bool online READ isOnline NOTIFY stateChanged)
 
     // Key expiry
-    Q_PROPERTY(QString keyExpiry READ keyExpiry NOTIFY statusChanged)
-    Q_PROPERTY(int keyExpiryDays READ keyExpiryDays NOTIFY statusChanged)
-    Q_PROPERTY(bool keyExpiringSoon READ isKeyExpiringSoon NOTIFY statusChanged)
+    Q_PROPERTY(QString keyExpiry READ keyExpiry NOTIFY stateChanged)
+    Q_PROPERTY(int keyExpiryDays READ keyExpiryDays NOTIFY stateChanged)
+    Q_PROPERTY(bool keyExpiringSoon READ isKeyExpiringSoon NOTIFY stateChanged)
 
     // Settings
-    Q_PROPERTY(QString exitNode READ exitNode WRITE setExitNode NOTIFY exitNodeChanged)
-    Q_PROPERTY(QVariantList availableExitNodes READ availableExitNodes NOTIFY statusChanged)
-    Q_PROPERTY(bool acceptRoutes READ acceptRoutes WRITE setAcceptRoutes NOTIFY acceptRoutesChanged)
-    Q_PROPERTY(QStringList advertisedRoutes READ advertisedRoutes NOTIFY statusChanged)
-    Q_PROPERTY(bool magicDNS READ magicDNS WRITE setMagicDNS NOTIFY magicDNSChanged)
+    Q_PROPERTY(QString exitNode READ exitNode WRITE setExitNode NOTIFY stateChanged)
+    Q_PROPERTY(QVariantList availableExitNodes READ availableExitNodes NOTIFY stateChanged)
+    Q_PROPERTY(bool acceptRoutes READ acceptRoutes WRITE setAcceptRoutes NOTIFY stateChanged)
+    Q_PROPERTY(QStringList advertisedRoutes READ advertisedRoutes NOTIFY stateChanged)
+    Q_PROPERTY(bool magicDNS READ magicDNS WRITE setMagicDNS NOTIFY stateChanged)
 
     // Auth
-    Q_PROPERTY(QString authURL READ authURL NOTIFY authURLChanged)
-    Q_PROPERTY(bool waitingForAuth READ isWaitingForAuth NOTIFY authStateChanged)
+    Q_PROPERTY(QString authURL READ authURL NOTIFY stateChanged)
+    Q_PROPERTY(bool waitingForAuth READ isWaitingForAuth NOTIFY stateChanged)
 
     // Version info
-    Q_PROPERTY(QString version READ version NOTIFY versionChanged)
-    Q_PROPERTY(QString daemonVersion READ daemonVersion NOTIFY versionChanged)
+    Q_PROPERTY(QString version READ version NOTIFY stateChanged)
+    Q_PROPERTY(QString daemonVersion READ daemonVersion NOTIFY stateChanged)
 
     // Another Tailscale (such as harbour-tailscale) runs on this device
-    Q_PROPERTY(bool otherTailscale READ otherTailscale NOTIFY otherTailscaleChanged)
+    Q_PROPERTY(bool otherTailscale READ otherTailscale NOTIFY stateChanged)
 
     // Control server for login. Empty means the default Tailscale server.
-    Q_PROPERTY(QString loginServer READ loginServer WRITE setLoginServer NOTIFY loginServerChanged)
+    Q_PROPERTY(QString loginServer READ loginServer WRITE setLoginServer NOTIFY stateChanged)
 
     // Error state
-    Q_PROPERTY(QString lastError READ lastError NOTIFY errorOccurred)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY stateChanged)
 
 public:
     explicit SailscaleController(QObject *parent = nullptr);
     ~SailscaleController();
 
-    // Property getters
-    QString state() const;
+    QString state() const { return m_state.backendState; }
     bool isConnected() const;
     bool isConnecting() const;
     QString ip() const;
-    QStringList tailscaleIPs() const;
+    QStringList tailscaleIPs() const { return m_state.tailscaleIPs; }
 
-    QString hostname() const;
-    QString dnsName() const;
-    bool isOnline() const;
+    QString hostname() const { return m_state.hostname; }
+    QString dnsName() const { return m_state.dnsName; }
+    bool isOnline() const { return m_state.online; }
 
-    QString keyExpiry() const;
-    int keyExpiryDays() const;
+    QString keyExpiry() const { return m_state.keyExpiry; }
+    int keyExpiryDays() const { return m_state.keyExpiryDays; }
     bool isKeyExpiringSoon() const;
 
-    QString exitNode() const;
+    QString exitNode() const { return m_state.exitNode; }
     QVariantList availableExitNodes() const;
-    bool acceptRoutes() const;
-    QStringList advertisedRoutes() const;
-    bool magicDNS() const;
+    bool acceptRoutes() const { return m_state.acceptRoutes; }
+    QStringList advertisedRoutes() const { return m_state.advertisedRoutes; }
+    bool magicDNS() const { return m_state.magicDNS; }
 
-    QString authURL() const;
-    bool isWaitingForAuth() const;
+    QString authURL() const { return m_state.authURL; }
+    bool isWaitingForAuth() const { return m_state.waitingForAuth; }
 
-    QString version() const;
-    QString daemonVersion() const;
+    QString version() const { return m_state.version; }
+    QString daemonVersion() const { return m_state.daemonVersion; }
 
-    bool otherTailscale() const;
+    bool otherTailscale() const { return m_state.otherTailscale; }
 
-    QString loginServer() const;
+    QString loginServer() const { return m_state.loginServer; }
 
-    QString lastError() const;
+    QString lastError() const { return m_state.error; }
 
 public slots:
     // Connection control
@@ -116,22 +118,14 @@ public slots:
 
     // Actions
     void refreshStatus();
-    void refreshVersion();
     void reauthenticate();
 
 signals:
-    void statusChanged();
+    void stateChanged();
     void peersChanged(const QVariantList &peers);
-    void exitNodeChanged();
-    void acceptRoutesChanged();
-    void magicDNSChanged();
-    void authURLChanged();
-    void authStateChanged();
-    void versionChanged();
     void errorOccurred(const QString &error);
-    void otherTailscaleChanged();
-    void loginServerChanged();
     void keyExpiryWarning(int daysRemaining);
+    void authURLReceived();
     void loginSucceeded();
     void logoutSucceeded();
 
@@ -142,65 +136,30 @@ private slots:
     void onApplicationStateChanged(Qt::ApplicationState state);
 
 private:
+    void dispatch(const Event &event);
+    void runEffect(const Effect &effect);
     void pollConnection();
     void callConnection(const QString &method);
-    void applyConnectionState(const QString &vpnState);
-    void runCommand(const QString &command, const QStringList &args = QStringList());
-    void parseStatusOutput(const QByteArray &output);
-    void parseVersionOutput(const QByteArray &output);
-    void setError(const QString &error);
-    void clearError();
-    QStringList loginArgs() const;
+    void runCommand(const QString &command, const QStringList &args);
+    void finishProcess(QProcess *process);
+    void processNextCommand();
 
-    // Cached status
-    QString m_state;
-    QStringList m_tailscaleIPs;
-    QString m_hostname;
-    QString m_dnsName;
-    bool m_online;
-    bool m_tun;
-    QString m_keyExpiry;
-    QString m_version;
-    QString m_daemonVersion;
-
-    // Settings state
-    QString m_exitNode;
-    QString m_lastExitNode;  // Remember for quick re-enable
-    bool m_acceptRoutes;
-    QStringList m_advertisedRoutes;
-    bool m_magicDNS;
-
-    // Auth state
-    QString m_authURL;
-    bool m_waitingForAuth;
-    bool m_otherTailscale;
-    QString m_loginServer;
-
-    // ConnMan VPN connection state: idle, configuration, ready, disconnect, failure
-    QString m_vpnState;
-    bool m_vpnPollPending;
+    AppState m_state;
 
     // Runtime
+    bool m_vpnPollPending;
     QTimer m_statusTimer;
     QProcess *m_currentProcess;
     QString m_currentCommand;
-    QStringList m_currentArgs;
-    QString m_lastError;
 
     // Command queue (command, args pairs)
     QList<QPair<QString, QStringList>> m_commandQueue;
-
-    // Peers (for exit node list and peer model)
-    QVariantList m_peers;
-
-    void processNextCommand();
 
     static const QString SAILSCALE_CTL_PATH;
     static const QString CONNMAN_VPN_SERVICE;
     static const QString CONNMAN_CONNECTION_PATH;
     static const QString CONNMAN_CONNECTION_IFACE;
     static const int STATUS_POLL_INTERVAL_MS;
-    static const int KEY_EXPIRY_WARNING_DAYS;
 };
 
 #endif // SAILSCALECONTROLLER_H

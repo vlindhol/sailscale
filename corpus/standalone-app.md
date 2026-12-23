@@ -54,8 +54,27 @@ The app reads the connection state from ConnMan (`net.connman`, service
 - **Connect and Disconnect** call `Connect` and `Disconnect` on the ConnMan
   service (`net.connman.Service`). The plugin starts and stops `tailscaled`. The app cannot start the
   daemon itself.
-- **Failed polls** are not errors. Only a failed user action (connect, login, set)
-  shows an error. The same error text shows one notification only.
+- **Failed polls** are not errors. Errors come from a failed user action
+  (connect, login, set), a ConnMan `failure` state, or a `sailscale-ctl` that
+  does not start.
+
+## App state and errors
+
+The app keeps all of its state in one place (`src/appstate.h`). Each input is
+an event: a user action, a ConnMan state, or a `sailscale-ctl` result. One
+function (`reduce`) applies an event and gives the new state and the effects,
+for example a command to run or a notification to show. The rules are in this
+function only, and unit tests examine them (`harbour-sailscale/tests`).
+
+The rules for errors:
+
+- Each user action clears the error.
+- Polls and other system events never clear the error.
+- A notification shows only when the error text changes.
+
+As a result, a repeated failure shows one notification. After a new user
+action, the same failure shows a notification again. The key expiry warning
+also shows once, when the key starts to expire soon.
 
 Settings changes call `sailscale-ctl set` with the relevant flags. The app never talks
 to the LocalAPI directly. All Tailscale logic goes through `sailscale-ctl` to the
@@ -74,6 +93,8 @@ real modules. The check fails on a syntax error, an unknown type, an unknown
 property, or syntax that Qt 5.6 (Sailfish OS) does not have. When the code uses
 a new Silica type or property, add it to the stubs. The check does not run the
 pages and does not check D-Bus calls.
+
+CI also runs the unit tests for the app state (`harbour-sailscale/tests`).
 
 ## Out of scope
 

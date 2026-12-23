@@ -16,11 +16,6 @@ NotificationManager::NotificationManager(QObject *parent)
 
 void NotificationManager::showError(const QString &error)
 {
-    // The status poll repeats the same error every few seconds. Show it once.
-    if (error == m_lastError) {
-        return;
-    }
-    m_lastError = error;
     showNotification(tr("Sailscale Error"), error, QStringLiteral("x-nemo.sailscale.error"));
 }
 

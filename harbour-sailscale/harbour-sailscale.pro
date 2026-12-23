@@ -11,11 +11,13 @@ QT += qml quick dbus
 
 SOURCES += \
     src/main.cpp \
+    src/appstate.cpp \
     src/sailscalecontroller.cpp \
     src/peermodel.cpp \
     src/notificationmanager.cpp
 
 HEADERS += \
+    src/appstate.h \
     src/sailscalecontroller.h \
     src/peermodel.h \
     src/notificationmanager.h
