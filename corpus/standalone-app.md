@@ -76,6 +76,18 @@ As a result, a repeated failure shows one notification. After a new user
 action, the same failure shows a notification again. The key expiry warning
 also shows once, when the key starts to expire soon.
 
+When Connect fails, the app gives the reason. The plugin's error code does not
+get to the app, because ConnMan gives only a general error. So the app uses
+what it knows when the failure comes:
+
+- Another Tailscale runs (from `sailscale-ctl conflict`).
+- The login is not complete (`sailscale-ctl status` gave `NeedsLogin`).
+- ConnMan did not permit the call (`net.connman.Error.PermissionDenied`).
+- Other errors: the D-Bus error. The message also tells the user to stop
+  other Tailscale apps, because the sandbox can hide them from the app.
+
+The Settings page shows one general message for all failures.
+
 Settings changes call `sailscale-ctl set` with the relevant flags. The app never talks
 to the LocalAPI directly. All Tailscale logic goes through `sailscale-ctl` to the
 bundled CLI and `tailscaled`.

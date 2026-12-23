@@ -84,6 +84,7 @@ struct Event
     int exitCode = 0;
     QByteArray output;
     QString detail;     // Error text
+    QString errorName;  // D-Bus error name
     QDateTime now;
 
     static Event connect() { return Event(Connect); }
@@ -97,7 +98,8 @@ struct Event
     static Event setLoginServer(const QString &url);
     static Event started() { return Event(Started); }
     static Event connManState(const QString &state);
-    static Event connManCallFailed(const QString &method, const QString &detail);
+    static Event connManCallFailed(const QString &method, const QString &errorName,
+                                   const QString &message);
     static Event commandFinished(const QString &command, bool ok, int exitCode,
                                  const QByteArray &output, const QString &errorOutput,
                                  const QDateTime &now);

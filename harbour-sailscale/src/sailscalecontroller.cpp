@@ -245,8 +245,8 @@ void SailscaleController::callConnection(const QString &method)
         QDBusPendingReply<> reply = *w;
         // Connect can wait for the login and then time out. The state shows the result.
         if (reply.isError() && reply.error().type() != QDBusError::NoReply) {
-            dispatch(Event::connManCallFailed(
-                method, reply.error().name() + QStringLiteral(": ") + reply.error().message()));
+            dispatch(Event::connManCallFailed(method, reply.error().name(),
+                                              reply.error().message()));
         }
         w->deleteLater();
         pollConnection();

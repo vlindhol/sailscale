@@ -160,6 +160,42 @@ private slots:
         QCOMPARE(types(t), QList<Effect::Type>() << Effect::ShowError);
     }
 
+    // Issue #15: each reason gets its own message.
+    void connectFailureReasons()
+    {
+        AppState conflict;
+        conflict.otherTailscale = true;
+        AppState login;
+        login.vpnState = QStringLiteral("configuration");
+        login.backendState = QStringLiteral("NeedsLogin");
+        AppState other;
+
+        const Event failedCall = Event::connManCallFailed(
+            "Connect", "net.connman.Error.Failed", "Input/output error");
+        const Event failureState = Event::connManState("failure");
+
+        QStringList messages;
+        for (const AppState &s : {conflict, login, other}) {
+            const QString fromCall = reduce(s, failedCall).state.error;
+            const QString fromState = reduce(s, failureState).state.error;
+            QVERIFY(!fromCall.isEmpty());
+            QVERIFY(!fromState.isEmpty());
+            messages << fromCall << fromState;
+        }
+
+        QVERIFY(messages[0].contains("Another Tailscale app is running"));
+        QCOMPARE(messages[1], messages[0]);
+        QVERIFY(messages[2].contains("login is not complete"));
+        QCOMPARE(messages[3], messages[2]);
+        QVERIFY(messages[4].contains("net.connman.Error.Failed: Input/output error"));
+        QVERIFY(!messages[4].contains("login"));
+        QVERIFY(messages[0] != messages[4]);
+
+        const QString denied = reduce(other, Event::connManCallFailed(
+            "Connect", "net.connman.Error.PermissionDenied", "Permission denied")).state.error;
+        QVERIFY(denied.contains("did not let Sailscale connect"));
+    }
+
     void connectCallsConnMan()
     {
         Transition t = reduce(AppState(), Event::connect());
