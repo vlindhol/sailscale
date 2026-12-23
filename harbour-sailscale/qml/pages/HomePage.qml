@@ -161,7 +161,7 @@ Page {
     // Show login page if auth is needed
     Connections {
         target: sailscale
-        onAuthURLChanged: {
+        onAuthURLReceived: {
             if (sailscale.authURL !== "" && sailscale.waitingForAuth) {
                 pageStack.push(Qt.resolvedUrl("LoginPage.qml"))
             }
