@@ -25,6 +25,29 @@ int daysUntil(const QString &isoDate, const QDateTime &now)
     return expiry.isValid() ? now.daysTo(expiry) : -1;
 }
 
+// Why Connect failed. The plugin's error code does not get to the app
+// (ConnMan only gives a general error), so use what the app knows.
+QString connectFailedMessage(const AppState &s, const QString &errorName,
+                             const QString &detail)
+{
+    if (s.otherTailscale) {
+        return tr("Another Tailscale app is running on this device. Stop it before you connect Sailscale.");
+    }
+    if (s.backendState == QStringLiteral("NeedsLogin")) {
+        return tr("Sailscale could not connect because the login is not complete. Log in and try again.");
+    }
+    if (errorName == QStringLiteral("net.connman.Error.PermissionDenied")) {
+        return tr("The system did not let Sailscale connect (%1).").arg(detail);
+    }
+    // The sandbox can hide another Tailscale from the app (issue #20), but
+    // the plugin still refuses to connect. So keep the hint here.
+    const QString shown = errorName.isEmpty() ? detail : errorName + QStringLiteral(": ") + detail;
+    if (!shown.isEmpty()) {
+        return tr("Sailscale could not connect (%1). If another Tailscale app runs on this device, stop it.").arg(shown);
+    }
+    return tr("Sailscale could not connect. If another Tailscale app runs on this device, stop it.");
+}
+
 Effect effect(Effect::Type type, const QString &text = QString(),
               const QStringList &args = QStringList())
 {
@@ -164,7 +187,7 @@ void applyConnManState(AppState &s, QList<Effect> &effects, const QString &vpnSt
     s.vpnState = vpnState;
 
     if (changed && vpnState == QStringLiteral("failure")) {
-        s.error = tr("Sailscale could not connect. Another Tailscale app can run on this device. Stop it and try again.");
+        s.error = connectFailedMessage(s, QString(), QString());
     }
 
     if (isVpnActive(vpnState)) {
@@ -255,11 +278,13 @@ Event Event::connManState(const QString &state)
     return e;
 }
 
-Event Event::connManCallFailed(const QString &method, const QString &detail)
+Event Event::connManCallFailed(const QString &method, const QString &errorName,
+                               const QString &message)
 {
     Event e(ConnManCallFailed);
     e.text = method;
-    e.detail = detail;
+    e.errorName = errorName;
+    e.detail = message;
     return e;
 }
 
@@ -318,7 +343,7 @@ Transition reduce(const AppState &old, const Event &e)
     switch (e.type) {
     case Event::Connect:
         if (s.otherTailscale) {
-            s.error = tr("Another Tailscale app is running on this device. Stop it before you connect Sailscale.");
+            s.error = connectFailedMessage(s, QString(), QString());
         } else {
             effects << effect(Effect::CallConnMan, QStringLiteral("Connect"));
         }
@@ -379,9 +404,9 @@ Transition reduce(const AppState &old, const Event &e)
         break;
     case Event::ConnManCallFailed:
         if (e.text == QStringLiteral("Connect")) {
-            s.error = tr("Sailscale could not connect (%1). If another Tailscale app runs on this device, stop it.").arg(e.detail);
+            s.error = connectFailedMessage(s, e.errorName, e.detail);
         } else {
-            s.error = tr("Sailscale could not disconnect (%1).").arg(e.detail);
+            s.error = tr("Sailscale could not disconnect (%1: %2).").arg(e.errorName, e.detail);
         }
         break;
     case Event::CommandFinished:
