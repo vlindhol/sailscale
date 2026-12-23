@@ -57,7 +57,8 @@ Page {
     }
 
     // The VPN as a ConnMan service. The path comes from Host and Domain in
-    // vpn-plugin/sailscale.config. connman-vpnd does not allow Connect on its own
+    // vpn-plugin/sailscale.config (ci/check-connman-path.sh makes sure that they
+    // agree). connman-vpnd does not allow Connect on its own
     // Connection objects, so Connect and Disconnect go through this service.
     DBusInterface {
         id: connmanService

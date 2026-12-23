@@ -22,7 +22,7 @@ configuration.
 
 - The page reads the VPN as a ConnMan service: `net.connman` at
   `/net/connman/service/vpn_tailscale_sailscale` (the name comes from `Host` and
-  `Domain` in `vpn-plugin/sailscale.config`). It polls `Service.GetProperties` every
+  `Domain` in `vpn-plugin/sailscale.config`; CI makes sure that they agree). It polls `Service.GetProperties` every
   5 seconds while visible.
 - The page shows the service state (`ready` or `online` is connected; `association` or
   `configuration` is connecting; `failure`; `idle`) and the `IPv4` address. It does

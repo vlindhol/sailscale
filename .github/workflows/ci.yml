@@ -93,6 +93,16 @@ jobs:
           make
           QT_QPA_PLATFORM=offscreen ./tst_appstate
 
+  connman-path:
+    name: ConnMan service path agrees with the VPN config
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Compare the path in the app and the Settings page with sailscale.config
+        run: ci/check-connman-path.sh
+
   verify-tailscale-consistency:
     name: Tailscale version consistency
     runs-on: ubuntu-latest
