@@ -6,12 +6,12 @@
  */
 
 import QtQuick 2.6
-import "lib/qrcode.js" as QrSvg
+import "../lib/qrcode.js" as QrSvg
 
 QtObject {
     id: root
 
-    required property string content
+    property string content
     property int padding: 4
     property int size: 256
     property string color: "black"
