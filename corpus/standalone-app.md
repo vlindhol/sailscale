@@ -66,6 +66,15 @@ The app runs in a sailjail sandbox. `packaging/Sailscale.permission` allows
 `net.connman`. The app has the `privileged` group (all Silica apps get it from
 the booster). ConnMan needs this group for `Connect` and `Disconnect`.
 
+## Checks in CI
+
+CI compiles every QML file of the app and the Settings page (`ci/qml/check.sh`).
+Stub `Sailfish.Silica` and `Nemo.DBus` modules in `ci/qml/stubs` replace the
+real modules. The check fails on a syntax error, an unknown type, an unknown
+property, or syntax that Qt 5.6 (Sailfish OS) does not have. When the code uses
+a new Silica type or property, add it to the stubs. The check does not run the
+pages and does not check D-Bus calls.
+
 ## Out of scope
 
 - Tailnet-wide ACL/policy management (device-local controls only).
